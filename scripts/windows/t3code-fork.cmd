@@ -58,6 +58,8 @@ rem back on, and the marker keeps the launcher from undoing that.
 if not exist "%FORKHOME%\remote-only-applied" call :remoteonly
 where git >nul 2>nul
 if errorlevel 1 goto :launch
+rem Older installs checked out everything; drop the folders the desktop app never uses.
+if not exist ".git\info\sparse-checkout" call :sparse
 echo Проверяю обновления...
 git fetch -q origin %BRANCH% 2>nul
 if errorlevel 1 (
@@ -79,8 +81,8 @@ rem Зависимости ставятся заново, только если 
 git diff --name-only !OLD! HEAD | findstr /i /r "pnpm-lock.yaml package.json pnpm-workspace.yaml" >nul
 if not errorlevel 1 (
   echo Обновляю зависимости...
-  call vp i
-  if errorlevel 1 call vp i
+  call :installdeps
+  if errorlevel 1 call :installdeps
 )
 
 :maybebuild
@@ -104,6 +106,18 @@ cd /d "%REPO%\apps\desktop"
 rem Официальный T3 Code должен быть закрыт: у них общий профиль окна.
 start "T3 Code" /min cmd /c "node scripts\start-electron.mjs"
 exit /b 0
+
+:installdeps
+rem Only the desktop app's dependencies: the mobile and marketing apps pull in hundreds more.
+call vp i --prefer-offline --filter "@t3tools/monorepo" --filter "@t3tools/scripts" --filter "@t3tools/desktop..." --filter "t3..." --filter "@t3tools/web..."
+exit /b
+
+:sparse
+rem Leaves out the reference repos and the mobile and marketing apps (about 330 MB). The
+rem exclude patterns need delayed expansion off.
+setlocal DisableDelayedExpansion
+git sparse-checkout set --no-cone "/*" "!/.repos/" "!/apps/mobile/" "!/apps/marketing/" >nul 2>nul
+endlocal & exit /b %errorlevel%
 
 :remoteonly
 if not exist "%FORKHOME%\userdata" mkdir "%FORKHOME%\userdata"

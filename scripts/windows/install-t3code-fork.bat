@@ -1,0 +1,152 @@
+@echo off
+chcp 65001 >nul
+setlocal EnableExtensions EnableDelayedExpansion
+
+rem ===== T3 Code (fork n1ghtmare-dev): установка / обновление =====
+rem Downloads only what the desktop app needs: the latest commit without history, without
+rem reference repos and the mobile and marketing apps, and only the desktop app's dependencies.
+set "REPO=https://github.com/n1ghtmare-dev/t3code.git"
+set "BRANCH=feature/multi-window"
+set "DIR=%USERPROFILE%\t3code"
+
+echo.
+echo === T3 Code (форк n1ghtmare-dev) ===
+echo Папка установки: %DIR%
+echo.
+
+rem ---------- 1. Git ----------
+call :findgit
+where git >nul 2>nul
+if errorlevel 1 (
+  rem Без winget и без прав администратора: портативный MinGit с GitHub в папку пользователя.
+  echo [1/5] Git не найден, скачиваю портативный Git ^(около 40 МБ^)...
+  powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; $r=Invoke-RestMethod 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers @{'User-Agent'='t3code-fork-installer'}; $a=$r.assets | Where-Object { $_.name -match '^MinGit-[\d.]+-64-bit\.zip$' } | Select-Object -First 1; $zip=Join-Path $env:TEMP $a.name; Invoke-WebRequest $a.browser_download_url -OutFile $zip -UseBasicParsing; $dst=Join-Path $env:LOCALAPPDATA 't3code-mingit'; if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }; Expand-Archive $zip $dst; Remove-Item $zip"
+  call :findgit
+  where git >nul 2>nul
+  if errorlevel 1 (
+    echo Не удалось установить Git. Поставьте его вручную: https://git-scm.com и запустите этот файл снова.
+    goto :fail
+  )
+) else (
+  echo [1/5] Git уже установлен.
+)
+
+rem ---------- 2. Vite+ (vp), он же ставит нужный Node ----------
+call :findvp
+where vp >nul 2>nul
+if errorlevel 1 (
+  echo [2/5] Устанавливаю Vite+ ^(vp^)...
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; irm https://vite.plus/ps1 | iex"
+  call :findvp
+  where vp >nul 2>nul
+  if errorlevel 1 (
+    echo Не удалось найти vp после установки. Откройте новое окно и запустите этот файл снова.
+    goto :fail
+  )
+) else (
+  echo [2/5] Vite+ уже установлен.
+)
+
+rem ---------- 3. Код форка ----------
+if exist "%DIR%\.git" (
+  echo [3/5] Обновляю код...
+  git -C "%DIR%" fetch -q origin %BRANCH% || goto :fail
+  git -C "%DIR%" checkout -q %BRANCH% || goto :fail
+  git -C "%DIR%" merge -q --ff-only FETCH_HEAD || goto :fail
+  call :sparse "%DIR%" || goto :fail
+) else (
+  rem Only the latest commit (no 1 GB of history), and file contents only for the folders the
+  rem app needs. Later updates fetch just the new commits.
+  echo [3/5] Скачиваю код ^(около 50 МБ^)...
+  git -c core.longpaths=true clone -q --depth 1 --filter=blob:none --single-branch --no-tags --no-checkout -b %BRANCH% "%REPO%" "%DIR%" || goto :fail
+  git -C "%DIR%" config core.longpaths true
+  call :sparse "%DIR%" || goto :fail
+  git -C "%DIR%" checkout -q %BRANCH% || goto :fail
+)
+
+rem ---------- 4. Зависимости: только для настольного приложения (до 3 попыток) ----------
+cd /d "%DIR%" || goto :fail
+set /a TRIES=0
+:install
+set /a TRIES+=1
+echo [4/5] Устанавливаю зависимости, попытка !TRIES! из 3. Обычно 2-5 минут...
+call vp i --prefer-offline --filter "@t3tools/monorepo" --filter "@t3tools/scripts" --filter "@t3tools/desktop..." --filter "t3..." --filter "@t3tools/web..."
+if not errorlevel 1 goto :installed
+if !TRIES! lss 3 goto :install
+echo Установка зависимостей не удалась.
+goto :fail
+:installed
+
+rem ---------- 5. Сборка: после неё программа запускается за секунды ----------
+rem Без .env сборка из исходников выключает T3 Connect; в .env.example те же публичные ключи,
+rem что и в официальной версии.
+if not exist "%DIR%\.env" if exist "%DIR%\.env.example" copy /y "%DIR%\.env.example" "%DIR%\.env" >nul
+echo [5/5] Собираю приложение, это 2-5 минут...
+call vp run build:desktop
+if errorlevel 1 (
+  echo Сборка не удалась.
+  goto :fail
+)
+
+rem ---------- Данные форка: отдельно от официального T3 Code ----------
+rem Форк новее официальной версии и обновил бы её базу, поэтому у него своя папка данных.
+rem При первой установке туда копируются недавние проекты и треды (без запущенных задач).
+set "FORKHOME=%USERPROFILE%\.t3-fork"
+if not exist "%FORKHOME%\userdata\statev2.sqlite" if exist "%USERPROFILE%\.t3\userdata\statev2.sqlite" (
+  echo Копирую проекты и треды из официального T3 Code...
+  call vp run migrate-dev-db --base-dir "%FORKHOME%" || echo Не удалось скопировать, форк начнёт с пустого списка.
+)
+
+rem ---------- Запуск: лаунчер из репозитория сам обновляет программу ----------
+set "LAUNCHER=%DIR%\scripts\windows\t3code-fork.cmd"
+rem run.bat остаётся для старых ярлыков и просто передаёт запуск лаунчеру.
+> "%DIR%\run.bat" echo @call "%LAUNCHER%"
+powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'T3 Code (fork).lnk')); $s.TargetPath='%LAUNCHER%'; $s.WorkingDirectory='%DIR%'; $s.WindowStyle=1; $s.IconLocation='%DIR%\assets\prod\t3-black-windows.ico'; $s.Save()"
+rem Старый лаунчер из прошлой версии установщика больше не нужен.
+for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('Desktop')"`) do if exist "%%D\T3 Code (fork).bat" del "%%D\T3 Code (fork).bat"
+
+echo.
+echo ================================================
+echo Готово!
+echo Запуск: ярлык "T3 Code (fork)" на рабочем столе
+echo         ^(или run-t3code-fork.bat^).
+echo Обновления ставятся сами при каждом запуске через ярлык.
+echo Перед запуском закройте официальный T3 Code, вместе они не работают.
+echo ================================================
+echo.
+set /p RUN=Запустить T3 Code сейчас? [Y/N]:
+if /i "!RUN!"=="Y" call "%LAUNCHER%"
+pause
+exit /b 0
+
+:sparse
+rem Leaves out the reference repos and the mobile and marketing apps (about 330 MB). The
+rem exclude patterns need delayed expansion off.
+setlocal DisableDelayedExpansion
+git -C "%~1" sparse-checkout set --no-cone "/*" "!/.repos/" "!/apps/mobile/" "!/apps/marketing/" 2>nul
+endlocal & exit /b %errorlevel%
+
+:findgit
+rem Git может стоять, но не быть в PATH; MinGit кладём в свою папку.
+for %%G in ("%ProgramFiles%\Git\cmd" "%LOCALAPPDATA%\Programs\Git\cmd" "%LOCALAPPDATA%\t3code-mingit\cmd") do (
+  if exist "%%~G\git.exe" set "PATH=%%~G;!PATH!"
+)
+exit /b 0
+
+:findvp
+rem Vite+ кладёт vp в разные папки в зависимости от версии установщика.
+for %%B in ("%LOCALAPPDATA%\vite-plus\bin" "%USERPROFILE%\.vite-plus\bin" "%APPDATA%\vite-plus\bin") do (
+  if exist "%%~B\vp.exe" set "PATH=%%~B;!PATH!"
+  if exist "%%~B\vp.cmd" set "PATH=%%~B;!PATH!"
+)
+where vp >nul 2>nul && exit /b 0
+if exist "%LOCALAPPDATA%\vite-plus" for /r "%LOCALAPPDATA%\vite-plus" %%F in (vp.exe) do if exist "%%F" set "PATH=%%~dpF;!PATH!"
+where vp >nul 2>nul && exit /b 0
+if exist "%USERPROFILE%\.vite-plus" for /r "%USERPROFILE%\.vite-plus" %%F in (vp.exe) do if exist "%%F" set "PATH=%%~dpF;!PATH!"
+exit /b 0
+
+:fail
+echo.
+echo Ошибка. Сообщения выше подскажут, на каком шаге.
+pause
+exit /b 1
