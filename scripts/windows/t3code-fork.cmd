@@ -89,6 +89,7 @@ if not errorlevel 1 (
 if "!NEEDBUILD!"=="1" (
   echo Собираю новую версию, это несколько минут...
   call vp run build:desktop
+  if errorlevel 1 call :repairbuild
   if errorlevel 1 (
     echo Сборка не удалась. Пришлите текст ошибки выше.
     pause
@@ -110,6 +111,17 @@ exit /b 0
 :installdeps
 rem Only the desktop app's dependencies: the mobile and marketing apps pull in hundreds more.
 call vp i --prefer-offline --filter "@t3tools/monorepo" --filter "@t3tools/scripts" --filter "@t3tools/desktop..." --filter "t3..." --filter "@t3tools/web..."
+exit /b
+
+:repairbuild
+rem A failed build is almost always a damaged download (for example ERR_INVALID_PACKAGE_CONFIG
+rem after an interrupted install): reinstall every dependency from scratch and build again.
+echo Сборка не удалась, переустанавливаю зависимости начисто...
+for %%M in ("%REPO%\node_modules" "%REPO%\scripts\node_modules" "%REPO%\oxlint-plugin-t3code\node_modules" "%REPO%\evals\node_modules") do if exist "%%~M" rmdir /s /q "\\?\%%~M"
+for /d %%A in ("%REPO%\apps\*" "%REPO%\packages\*" "%REPO%\infra\*") do if exist "%%~A\node_modules" rmdir /s /q "\\?\%%~A\node_modules"
+call vp i --force --filter "@t3tools/monorepo" --filter "@t3tools/scripts" --filter "@t3tools/desktop..." --filter "t3..." --filter "@t3tools/web..."
+if errorlevel 1 exit /b 1
+call vp run build:desktop
 exit /b
 
 :sparse

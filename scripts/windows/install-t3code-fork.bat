@@ -64,13 +64,16 @@ if exist "%DIR%\.git" (
   git -C "%DIR%" checkout -q %BRANCH% || goto :fail
 )
 
-rem ---------- 4. Зависимости: только для настольного приложения (до 3 попыток) ----------
+rem ---------- 4. Зависимости: только для настольного приложения ----------
 cd /d "%DIR%" || goto :fail
+set "INSTALL_FLAGS=--prefer-offline"
+set /a REPAIRS=0
+:deps
 set /a TRIES=0
 :install
 set /a TRIES+=1
 echo [4/5] Устанавливаю зависимости, попытка !TRIES! из 3. Обычно 2-5 минут...
-call vp i --prefer-offline --filter "@t3tools/monorepo" --filter "@t3tools/scripts" --filter "@t3tools/desktop..." --filter "t3..." --filter "@t3tools/web..."
+call vp i !INSTALL_FLAGS! --filter "@t3tools/monorepo" --filter "@t3tools/scripts" --filter "@t3tools/desktop..." --filter "t3..." --filter "@t3tools/web..."
 if not errorlevel 1 goto :installed
 if !TRIES! lss 3 goto :install
 echo Установка зависимостей не удалась.
@@ -83,10 +86,22 @@ rem что и в официальной версии.
 if not exist "%DIR%\.env" if exist "%DIR%\.env.example" copy /y "%DIR%\.env.example" "%DIR%\.env" >nul
 echo [5/5] Собираю приложение, это 2-5 минут...
 call vp run build:desktop
-if errorlevel 1 (
-  echo Сборка не удалась.
+if not errorlevel 1 goto :built
+rem A build that fails right after an install is almost always a damaged download, for example
+rem ERR_INVALID_PACKAGE_CONFIG after an interrupted install. pnpm hard-links node_modules to its
+rem store, so the damaged file is in both: reinstall clean first, then with a fresh store.
+set /a REPAIRS+=1
+if !REPAIRS! gtr 2 (
+  echo Сборка не удалась. Пришлите текст ошибки выше.
   goto :fail
 )
+echo.
+echo Сборка не удалась, переустанавливаю зависимости начисто ^(шаг !REPAIRS! из 2^)...
+if !REPAIRS!==2 call :dropstore
+call :cleandeps
+set "INSTALL_FLAGS=--force"
+goto :deps
+:built
 
 rem ---------- Данные форка: отдельно от официального T3 Code ----------
 rem Форк новее официальной версии и обновил бы её базу, поэтому у него своя папка данных.
@@ -117,6 +132,22 @@ echo.
 set /p RUN=Запустить T3 Code сейчас? [Y/N]:
 if /i "!RUN!"=="Y" call "%LAUNCHER%"
 pause
+exit /b 0
+
+:cleandeps
+rem Removes every node_modules folder. The \\?\ prefix lets rmdir delete pnpm's long paths.
+for %%M in ("%DIR%\node_modules" "%DIR%\scripts\node_modules" "%DIR%\oxlint-plugin-t3code\node_modules" "%DIR%\evals\node_modules") do if exist "%%~M" rmdir /s /q "\\?\%%~M"
+for /d %%A in ("%DIR%\apps\*" "%DIR%\packages\*" "%DIR%\infra\*") do if exist "%%~A\node_modules" rmdir /s /q "\\?\%%~A\node_modules"
+exit /b 0
+
+:dropstore
+rem The pnpm store is only a download cache: other projects keep their own hard links.
+set "STORE="
+for /f "delims=" %%S in ('vp exec pnpm store path 2^>nul') do set "STORE=%%S"
+if defined STORE if exist "!STORE!" (
+  echo Удаляю кэш пакетов !STORE!, он будет скачан заново...
+  rmdir /s /q "\\?\!STORE!"
+)
 exit /b 0
 
 :sparse
