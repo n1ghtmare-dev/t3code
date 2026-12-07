@@ -65,6 +65,15 @@ jobs:
           git commit --no-edit
           echo "status=merged" >> "$GITHUB_OUTPUT"
 
+      - name: Match T3 Clawd to upstream's translated labels
+        if: steps.merge.outputs.status == 'merged'
+        shell: bash
+        run: |
+          node scripts/fork/localize-clawd-theme.mjs
+          if ! git diff --quiet -- apps/web/src/themes/t3-clawd.json; then
+            git commit -m "chore(fork): match T3 Clawd to upstream's translated labels" -- apps/web/src/themes/t3-clawd.json
+          fi
+
       - name: Setup Vite+
         if: steps.merge.outputs.status == 'merged'
         uses: ./.github/actions/setup-ci-deps

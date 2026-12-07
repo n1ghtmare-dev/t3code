@@ -54,4 +54,27 @@ describe("seedForkDefaultTheme", () => {
     seedForkDefaultTheme();
     expect(values.has("t3code:theme")).toBe(false);
   });
+
+  it("matches the app's translated labels, not only English ones", () => {
+    stubStorage();
+    seedForkDefaultTheme();
+    invalidateCustomThemes();
+    const css = getCustomThemes().find((theme) => theme.id === "t3-clawd")?.css ?? "";
+    expect(css).toContain('[aria-label="Главная T3 Code"]');
+    expect(css).toContain('[aria-label="Новый тред"]');
+  });
+
+  it("updates an installed copy that is out of date", () => {
+    const values = stubStorage({
+      "t3code:fork-default-theme:v1": "1",
+      "t3code:theme": "t3-clawd",
+      "t3code:themes:v1": JSON.stringify([
+        { id: "t3-clawd", label: "T3 Clawd", appearance: "dark", colors: {}, css: "a{}" },
+      ]),
+    });
+    seedForkDefaultTheme();
+    invalidateCustomThemes();
+    expect(getCustomThemes().find((theme) => theme.id === "t3-clawd")?.css).toContain("Clawd");
+    expect(values.get("t3code:theme")).toBe("t3-clawd");
+  });
 });

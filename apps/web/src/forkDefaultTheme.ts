@@ -1,5 +1,10 @@
 import { setTheme } from "./hooks/useTheme";
-import { getCustomThemes, installCustomTheme, parseThemeFile } from "./themePalette";
+import {
+  getCustomThemes,
+  installCustomTheme,
+  parseThemeFile,
+  updateCustomTheme,
+} from "./themePalette";
 // T3 Clawd by rohit3a (MIT, see themes/t3-clawd.LICENSE): https://github.com/rohit3a/t3-clawd
 import clawdThemeFile from "./themes/t3-clawd.json";
 
@@ -15,15 +20,16 @@ export function seedForkDefaultTheme(): void {
   if (typeof window === "undefined") return;
   try {
     const storage = window.localStorage;
+    // An installed copy follows the bundled file, so fixes to it reach everyone who has it.
+    const bundled = parseThemeFile(clawdThemeFile);
+    const installed = getCustomThemes().find((theme) => theme.id === bundled.id);
+    if (installed && installed.css !== bundled.css) updateCustomTheme(bundled);
     if (storage.getItem(SEEDED_STORAGE_KEY) !== null) return;
     storage.setItem(SEEDED_STORAGE_KEY, "1");
     if (storage.getItem(THEME_STORAGE_KEY) !== null) return;
-    const theme = parseThemeFile(clawdThemeFile);
-    if (!getCustomThemes().some((installed) => installed.id === theme.id)) {
-      installCustomTheme(theme);
-    }
+    if (!installed) installCustomTheme(bundled);
     // Through the theme store, as picking it in Settings does, so the open window repaints too.
-    setTheme(theme.id);
+    setTheme(bundled.id);
   } catch (error) {
     // The app still starts in the system theme.
     console.error("Could not set the fork's default theme", error);
