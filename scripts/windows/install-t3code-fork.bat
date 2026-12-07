@@ -5,8 +5,8 @@ setlocal EnableExtensions EnableDelayedExpansion
 rem ===== T3 Code (fork n1ghtmare-dev): установка / обновление =====
 rem Downloads only what the desktop app needs: the latest commit without history, without
 rem reference repos and the mobile and marketing apps, and only the desktop app's dependencies.
-rem One command installs or updates it from GitHub (Win+R, cmd or PowerShell):
-rem   powershell -NoProfile -ExecutionPolicy Bypass -Command "iwr -UseBasicParsing https://raw.githubusercontent.com/n1ghtmare-dev/t3code/feature/multi-window/scripts/windows/install-t3code-fork.bat -OutFile $env:TEMP\t3code-install.bat; & $env:TEMP\t3code-install.bat"
+rem One command installs or updates it from GitHub, in PowerShell (i.ps1 in the repo root):
+rem   irm github.com/n1ghtmare-dev/t3code/raw/HEAD/i.ps1|iex
 set "REPO=https://github.com/n1ghtmare-dev/t3code.git"
 set "BRANCH=feature/multi-window"
 set "DIR=%USERPROFILE%\t3code"
