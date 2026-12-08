@@ -134,7 +134,7 @@ rem ---------- Запуск: лаунчер из репозитория сам �
 set "LAUNCHER=%DIR%\scripts\windows\t3code-fork.cmd"
 rem run.bat остаётся для старых ярлыков и просто передаёт запуск лаунчеру.
 > "%DIR%\run.bat" echo @call "%LAUNCHER%"
-powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'T3 Code (fork).lnk')); $s.TargetPath='%LAUNCHER%'; $s.WorkingDirectory='%DIR%'; $s.WindowStyle=1; $s.IconLocation='%DIR%\assets\prod\t3-black-windows.ico'; $s.Save()"
+powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'T3 Code (fork).lnk')); $s.TargetPath='%LAUNCHER%'; $s.WorkingDirectory='%DIR%'; $s.WindowStyle=1; $s.IconLocation='%DIR%\assets\fork\t3-fork.ico'; $s.Save()"
 rem Старый лаунчер из прошлой версии установщика больше не нужен.
 for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('Desktop')"`) do if exist "%%D\T3 Code (fork).bat" del "%%D\T3 Code (fork).bat"
 

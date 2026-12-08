@@ -56,6 +56,8 @@ rem Everyone works on the shared server, so this computer runs no server of its 
 rem desktop's local environment off once. Settings -> Environments -> Local environment turns it
 rem back on, and the marker keeps the launcher from undoing that.
 if not exist "%FORKHOME%\remote-only-applied" call :remoteonly
+rem Installs made before the fork had its own icon get it on the desktop shortcut once.
+if not exist "%FORKHOME%\icon-applied" if exist "%REPO%\assets\fork\t3-fork.ico" call :shortcuticon
 where git >nul 2>nul
 if errorlevel 1 goto :launch
 rem Older installs checked out everything; drop the folders the desktop app never uses.
@@ -141,6 +143,12 @@ if not errorlevel 1 (
   echo applied> "%FORKHOME%\remote-only-applied"
   echo Этот компьютер теперь работает только через общий сервер.
 )
+exit /b 0
+
+:shortcuticon
+powershell -NoProfile -Command "$l=Join-Path ([Environment]::GetFolderPath('Desktop')) 'T3 Code (fork).lnk'; if (Test-Path $l) { $s=(New-Object -ComObject WScript.Shell).CreateShortcut($l); $s.IconLocation=(Join-Path $env:REPO 'assets\fork\t3-fork.ico'); $s.Save() }" >nul 2>nul
+if not exist "%FORKHOME%" mkdir "%FORKHOME%"
+echo applied> "%FORKHOME%\icon-applied"
 exit /b 0
 
 :findtools

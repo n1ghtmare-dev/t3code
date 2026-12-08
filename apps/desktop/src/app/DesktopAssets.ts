@@ -67,10 +67,11 @@ const sourceTreeIconFileNames = {
     macPng: "blueprint-macos-1024.png",
     universalPng: "blueprint-universal-1024.png",
   },
-  prod: {
-    ico: "t3-black-windows.ico",
-    macPng: "black-macos-1024.png",
-    universalPng: "black-universal-1024.png",
+  // Fork: source builds are what the fork ships, so they carry its crystal T3 icon.
+  fork: {
+    ico: "t3-fork.ico",
+    macPng: "icon-1024.png",
+    universalPng: "icon-1024.png",
   },
 } as const;
 
@@ -79,7 +80,7 @@ function resolveSourceTreeIconPath(
   ext: keyof DesktopIconPaths,
 ): string | undefined {
   if (environment.isPackaged || ext === "icns") return undefined;
-  const brand = environment.isDevelopment ? "dev" : "prod";
+  const brand = environment.isDevelopment ? "dev" : "fork";
   const fileNames = sourceTreeIconFileNames[brand];
   const fileName =
     ext === "ico"
