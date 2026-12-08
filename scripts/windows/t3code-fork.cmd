@@ -103,6 +103,9 @@ set T3CODE_DISABLE_AUTO_UPDATE=1
 set "T3CODE_HOME=%FORKHOME%"
 rem Turns on the tray icon, updates from the tray and reopening windows after a restart.
 set "T3CODE_FORK_REPO=%REPO%"
+rem The team server link the installer saved; the app connects to that server on its own.
+set "T3CODE_TEAM_SERVER_LINK="
+if exist "%FORKHOME%\team-server-link.txt" set /p T3CODE_TEAM_SERVER_LINK=<"%FORKHOME%\team-server-link.txt"
 cd /d "%REPO%\apps\desktop"
 rem Официальный T3 Code должен быть закрыт: у них общий профиль окна.
 start "T3 Code" /min cmd /c "node scripts\start-electron.mjs"

@@ -12815,5 +12815,8 @@
   "636e0de7298e6951": "Saisissez votre nom.",
   "6ed704ee2a240030": "Votre nom sur cet appareil",
   "619028d4ec2f3856": "Les fils que vous lancez ici sont marqués avec ce nom, pour n’afficher que vos fils sur n’importe quel appareil. Utilisez le même nom sur vos ordinateurs du bureau et de la maison.",
-  "28491f579a46f7f5": "(cet ordinateur)"
+  "28491f579a46f7f5": "(cet ordinateur)",
+  "921d0ab69b209dfe": "Impossible de se connecter au serveur de l’équipe",
+  "ff58609135f2b633": "Une nouvelle tentative aura lieu au prochain démarrage.",
+  "13bbc715c327113e": "Connecté au serveur de l’équipe"
 }

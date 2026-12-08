@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
@@ -28,6 +29,16 @@ export const setLocalEnvironmentEnabled = makeIpcMethod({
     if (change.changed) {
       yield* lifecycle.relaunch(`localEnvironmentEnabled=${enabled}`);
     }
+  }),
+});
+
+/** Fork-only: the team server this app connects to on its own; null outside the fork launcher. */
+export const getTeamServerLink = makeSyncIpcMethod({
+  channel: IpcChannels.GET_TEAM_SERVER_LINK_CHANNEL,
+  result: Schema.NullOr(Schema.String),
+  handler: Effect.fn("desktop.ipc.localEnvironment.getTeamServerLink")(function* () {
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    return Option.getOrNull(environment.teamServerLink);
   }),
 });
 

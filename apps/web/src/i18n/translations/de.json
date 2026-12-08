@@ -12815,5 +12815,8 @@
   "636e0de7298e6951": "Gib deinen Namen ein.",
   "6ed704ee2a240030": "Dein Name auf diesem Gerät",
   "619028d4ec2f3856": "Threads, die du hier startest, werden mit diesem Namen markiert, damit du auf jedem Gerät nur deine Threads anzeigen kannst. Verwende denselben Namen auf deinem Arbeits- und Heimrechner.",
-  "28491f579a46f7f5": "(dieser Computer)"
+  "28491f579a46f7f5": "(dieser Computer)",
+  "921d0ab69b209dfe": "Verbindung zum Team-Server fehlgeschlagen",
+  "ff58609135f2b633": "Beim nächsten Start wird es erneut versucht.",
+  "13bbc715c327113e": "Mit dem Team-Server verbunden"
 }

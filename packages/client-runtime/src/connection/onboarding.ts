@@ -59,6 +59,12 @@ export interface SshConnectionInput {
   readonly expectedEnvironmentId?: EnvironmentId;
 }
 
+/** A server address and an access token issued for it, e.g. by `t3 auth session issue`. */
+export interface AccessTokenConnectionInput {
+  readonly httpBaseUrl: string;
+  readonly token: string;
+}
+
 export interface BearerConnectionUpdateInput {
   readonly environmentId: EnvironmentId;
   readonly label: string;
@@ -76,6 +82,13 @@ export class ConnectionOnboarding extends Context.Service<
     >;
     readonly registerSsh: (
       input: SshConnectionInput,
+    ) => Effect.Effect<
+      EnvironmentId,
+      ConnectionAttemptError | Persistence.ConnectionPersistenceError
+    >;
+    /** Saves a server that already issued this device a token; no one-time code is spent. */
+    readonly registerAccessToken: (
+      input: AccessTokenConnectionInput,
     ) => Effect.Effect<
       EnvironmentId,
       ConnectionAttemptError | Persistence.ConnectionPersistenceError
@@ -217,6 +230,51 @@ const registerPairingConnection = Effect.fn(
     .setEnabled(registration.target.environmentId, true)
     .pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }));
   return registration.target.environmentId;
+});
+
+const registerAccessTokenConnection = Effect.fn(
+  "clientRuntime.connection.onboarding.registerAccessTokenConnection",
+)(function* (input: AccessTokenConnectionInput) {
+  const httpBaseUrl = yield* Effect.try({
+    try: () => normalizeHttpBaseUrl(input.httpBaseUrl),
+    catch: () =>
+      new ConnectionBlockedError({
+        reason: "configuration",
+        ...translatableDetail(msg("The environment URL is invalid.")),
+      }),
+  });
+  const descriptor = yield* fetchRemoteEnvironmentDescriptor({ httpBaseUrl }).pipe(
+    Effect.mapError(mapRemoteEnvironmentError),
+  );
+  const compatibilityError = orchestrationProtocolCompatibilityError(descriptor);
+  if (compatibilityError !== null && compatibilityError.serverUpdateRequired !== true) {
+    return yield* compatibilityError;
+  }
+  const connectionId = bearerConnectionId(descriptor.environmentId, httpBaseUrl);
+  const registration = new BearerConnectionRegistration({
+    target: new BearerConnectionTarget({
+      environmentId: descriptor.environmentId,
+      label: descriptor.label,
+      connectionId,
+    }),
+    profile: new BearerConnectionProfile({
+      connectionId,
+      environmentId: descriptor.environmentId,
+      label: descriptor.label,
+      httpBaseUrl,
+      wsBaseUrl: deriveWsBaseUrl(httpBaseUrl),
+    }),
+    credential: new BearerConnectionCredential({ token: input.token }),
+  });
+  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+  if (!(yield* registry.register(registration, { knownAddressOnly: false }))) {
+    return descriptor.environmentId;
+  }
+  yield* registry.setCompatibility(descriptor.environmentId, null);
+  yield* registry
+    .setEnabled(descriptor.environmentId, true)
+    .pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }));
+  return descriptor.environmentId;
 });
 
 const REACHABILITY_TIMEOUT_MS = 6_000;
@@ -396,6 +454,13 @@ export const make = Effect.gen(function* () {
       },
       Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
       Effect.provideService(ClientCapabilities.SshEnvironmentGateway, ssh),
+    ),
+    registerAccessToken: Effect.fnUntraced(
+      function* (input) {
+        return yield* registerAccessTokenConnection(input);
+      },
+      Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
     ),
     updateBearer: Effect.fnUntraced(
       function* (input) {

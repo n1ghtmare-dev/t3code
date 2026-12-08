@@ -114,6 +114,22 @@ if not exist "%FORKHOME%\userdata\statev2.sqlite" if exist "%USERPROFILE%\.t3\us
   call vp run migrate-dev-db --base-dir "%FORKHOME%" || echo Не удалось скопировать, форк начнёт с пустого списка.
 )
 
+rem ---------- Командный сервер: программа подключится к нему сама ----------
+rem The link (https://<server>#t3token=<key>) comes from scripts\windows\t3code-team-link.cmd on
+rem the team server. It stays on this computer, next to the fork's data, never in git.
+if not exist "%FORKHOME%\team-server-link.txt" (
+  echo.
+  echo Вставьте ссылку на командный сервер ^(её даёт администратор BSQL^)
+  echo и нажмите Enter. Без ссылки просто нажмите Enter.
+  set "TEAMLINK="
+  set /p TEAMLINK=Ссылка:
+  if defined TEAMLINK (
+    if not exist "%FORKHOME%" mkdir "%FORKHOME%"
+    > "%FORKHOME%\team-server-link.txt" echo !TEAMLINK!
+    echo Ссылка сохранена, программа подключится к серверу при запуске.
+  )
+)
+
 rem ---------- Запуск: лаунчер из репозитория сам обновляет программу ----------
 set "LAUNCHER=%DIR%\scripts\windows\t3code-fork.cmd"
 rem run.bat остаётся для старых ярлыков и просто передаёт запуск лаунчеру.

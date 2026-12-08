@@ -12815,5 +12815,8 @@
   "636e0de7298e6951": "Digite seu nome.",
   "6ed704ee2a240030": "Seu nome neste dispositivo",
   "619028d4ec2f3856": "As threads que você inicia aqui são marcadas com este nome, para você ver só as suas em qualquer dispositivo. Use o mesmo nome no computador do trabalho e de casa.",
-  "28491f579a46f7f5": "(este computador)"
+  "28491f579a46f7f5": "(este computador)",
+  "921d0ab69b209dfe": "Não foi possível conectar ao servidor da equipe",
+  "ff58609135f2b633": "Tentaremos de novo na próxima inicialização.",
+  "13bbc715c327113e": "Conectado ao servidor da equipe"
 }

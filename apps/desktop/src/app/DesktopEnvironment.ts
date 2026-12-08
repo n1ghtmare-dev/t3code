@@ -69,6 +69,7 @@ export class DesktopEnvironment extends Context.Service<
     readonly otlpMetricsUrl: Option.Option<string>;
     readonly otlpLogsUrl: Option.Option<string>;
     readonly forkRepoPath: Option.Option<string>;
+    readonly teamServerLink: Option.Option<string>;
     readonly otlpExportIntervalMs: number;
     readonly otlpHeaders: Option.Option<Record<string, string>>;
     readonly otlpProtocol: OtlpProtocol;
@@ -224,6 +225,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     otlpMetricsUrl: config.otlpMetricsUrl,
     otlpLogsUrl: config.otlpLogsUrl,
     forkRepoPath: config.forkRepoPath,
+    teamServerLink: config.teamServerLink,
     otlpExportIntervalMs: config.otlpExportIntervalMs,
     otlpHeaders: config.otlpHeaders,
     otlpProtocol: config.otlpProtocol,

@@ -12810,5 +12810,8 @@
   "636e0de7298e6951": "Escribe tu nombre.",
   "6ed704ee2a240030": "Tu nombre en este dispositivo",
   "619028d4ec2f3856": "Los hilos que inicies aquí se marcan con este nombre, para que puedas ver solo tus hilos en cualquier dispositivo. Usa el mismo nombre en tu equipo del trabajo y de casa.",
-  "28491f579a46f7f5": "(este equipo)"
+  "28491f579a46f7f5": "(este equipo)",
+  "921d0ab69b209dfe": "No se pudo conectar al servidor del equipo",
+  "ff58609135f2b633": "Se volverá a intentar en el próximo inicio.",
+  "13bbc715c327113e": "Conectado al servidor del equipo"
 }
