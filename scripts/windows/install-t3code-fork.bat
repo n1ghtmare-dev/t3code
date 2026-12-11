@@ -77,7 +77,16 @@ set /a TRIES+=1
 echo [4/5] Устанавливаю зависимости, попытка !TRIES! из 3. Обычно 2-5 минут...
 call vp i !INSTALL_FLAGS! --filter "@t3tools/monorepo" --filter "@t3tools/scripts" --filter "@t3tools/desktop..." --filter "t3..." --filter "@t3tools/web..."
 if not errorlevel 1 goto :installed
-if !TRIES! lss 3 goto :install
+rem A failed install is usually a damaged file in pnpm's store (for example an empty
+rem package.json: ERR_PNPM_CMD_SHIM_PARSE_MANIFEST), and every retry copies it again.
+rem Retry with a fresh store and clean node_modules instead.
+if !TRIES! lss 3 (
+  echo Установка не удалась, удаляю кэш пакетов и ставлю заново...
+  call :dropstore
+  call :cleandeps
+  set "INSTALL_FLAGS=--force"
+  goto :install
+)
 echo Установка зависимостей не удалась.
 goto :fail
 :installed
@@ -99,7 +108,8 @@ if !REPAIRS! gtr 2 (
 )
 echo.
 echo Сборка не удалась, переустанавливаю зависимости начисто ^(шаг !REPAIRS! из 2^)...
-if !REPAIRS!==2 call :dropstore
+rem The damaged file is in the store too, so the first repair already starts from a fresh one.
+call :dropstore
 call :cleandeps
 set "INSTALL_FLAGS=--force"
 goto :deps
@@ -162,6 +172,8 @@ exit /b 0
 rem The pnpm store is only a download cache: other projects keep their own hard links.
 set "STORE="
 for /f "delims=" %%S in ('vp exec pnpm store path 2^>nul') do set "STORE=%%S"
+rem pnpm can print it with forward slashes, which the \?\ prefix below does not accept.
+if defined STORE set "STORE=!STORE:/=\!"
 if defined STORE if exist "!STORE!" (
   echo Удаляю кэш пакетов !STORE!, он будет скачан заново...
   rmdir /s /q "\\?\!STORE!"
