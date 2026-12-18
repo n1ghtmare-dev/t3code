@@ -1104,7 +1104,36 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const ForkTelegramCommand = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("connect"),
+    session: Schema.String,
+    token: Schema.String,
+    chatId: Schema.String,
+    tunnel: Schema.Boolean,
+  }),
+  Schema.Struct({ action: Schema.Literals(["disconnect", "poll"]), session: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("send"), session: Schema.String, text: Schema.String }),
+  Schema.Struct({
+    action: Schema.Literal("file"),
+    session: Schema.String,
+    name: Schema.String,
+    bytes: Schema.Uint8Array,
+  }),
+]);
+export const ForkTelegramResult = Schema.Struct({
+  ok: Schema.Boolean,
+  messageId: Schema.optional(Schema.Number),
+  messages: Schema.optional(
+    Schema.Array(Schema.Struct({ text: Schema.String, replyTo: Schema.NullOr(Schema.Number) })),
+  ),
+});
+
 export interface DesktopBridge {
+  setForkPendingCount?: (count: number) => Promise<void>;
+  forkTelegram?: (
+    command: typeof ForkTelegramCommand.Type,
+  ) => Promise<typeof ForkTelegramResult.Type>;
   getAppBranding: () => DesktopAppBranding | null;
   /** `null` until the desktop host has read the login shell's environment; ask again later. */
   getRelayTelemetryEnabled: () => boolean | null;

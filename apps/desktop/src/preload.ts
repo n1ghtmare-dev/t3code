@@ -165,6 +165,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     const link = ipcRenderer.sendSync(IpcChannels.GET_TEAM_SERVER_LINK_CHANNEL);
     return typeof link === "string" ? link : null;
   },
+  setForkPendingCount: (count) => ipcRenderer.invoke(IpcChannels.FORK_PENDING_COUNT_CHANNEL, count),
+  forkTelegram: (command) => ipcRenderer.invoke(IpcChannels.FORK_TELEGRAM_CHANNEL, command),
   getClientSettings: () => ipcRenderer.invoke(IpcChannels.GET_CLIENT_SETTINGS_CHANNEL),
   setClientSettings: (settings) =>
     ipcRenderer.invoke(IpcChannels.SET_CLIENT_SETTINGS_CHANNEL, settings),

@@ -44,6 +44,8 @@ export const GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL = "desktop:get-local-environm
 export const SET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL = "desktop:set-local-environment-enabled";
 export const GET_HOST_ENVIRONMENT_ID_CHANNEL = "desktop:get-host-environment-id";
 export const GET_TEAM_SERVER_LINK_CHANNEL = "desktop:get-team-server-link";
+export const FORK_PENDING_COUNT_CHANNEL = "desktop:fork-pending-count";
+export const FORK_TELEGRAM_CHANNEL = "desktop:fork-telegram";
 export const GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL =
   "desktop:get-local-environment-bearer-token";
 export const GET_CLIENT_SETTINGS_CHANNEL = "desktop:get-client-settings";

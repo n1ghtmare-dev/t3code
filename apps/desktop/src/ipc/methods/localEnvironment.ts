@@ -1,13 +1,63 @@
 import * as Effect from "effect/Effect";
+import * as Clock from "effect/Clock";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { ForkTelegramCommand, ForkTelegramResult } from "@t3tools/contracts";
+import * as Electron from "electron";
+import * as ElectronWindow from "../../electron/ElectronWindow.ts";
+import { createTelegramBridge } from "../../window/ForkTelegram.ts";
+import { setForkPendingCount } from "../../window/ForkTray.ts";
 
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as IpcChannels from "../channels.ts";
 import { makeIpcMethod, makeSyncIpcMethod } from "../DesktopIpc.ts";
+
+const telegram = createTelegramBridge(async (tunnel) => {
+  const session = Electron.session.fromPartition(tunnel ? "fork-telegram-tunnel" : "fork-telegram");
+  if (tunnel) await session.setProxy({ proxyRules: "http://127.0.0.1:2080" });
+  return (url, init) => session.fetch(url, init);
+});
+let boundWindow: number | undefined;
+const isMainWindow = Effect.fn("desktop.ipc.fork.isMainWindow")(function* (
+  sender: number | undefined,
+) {
+  const window = yield* (yield* ElectronWindow.ElectronWindow).main;
+  if (Option.isNone(window) || window.value.webContents.id !== sender) return false;
+  if (boundWindow !== sender) {
+    boundWindow = sender;
+    window.value.once("closed", () => {
+      if (boundWindow !== sender) return;
+      boundWindow = undefined;
+      telegram.stop();
+      setForkPendingCount(0);
+    });
+  }
+  return true;
+});
+
+export const forkPendingCount = makeIpcMethod({
+  channel: IpcChannels.FORK_PENDING_COUNT_CHANNEL,
+  payload: Schema.Int,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.fork.pending")(function* (count, event) {
+    if (yield* isMainWindow(event?.sender.id)) setForkPendingCount(Math.max(0, count));
+  }),
+});
+export const forkTelegram = makeIpcMethod({
+  channel: IpcChannels.FORK_TELEGRAM_CHANNEL,
+  payload: ForkTelegramCommand,
+  result: ForkTelegramResult,
+  handler: Effect.fn("desktop.ipc.fork.telegram")(function* (command, event) {
+    if (!(yield* isMainWindow(event?.sender.id))) return { ok: false };
+    const clock = yield* Clock.Clock;
+    return yield* Effect.promise(() =>
+      telegram.invoke(command, () => clock.currentTimeMillisUnsafe()),
+    );
+  }),
+});
 
 export const getLocalEnvironmentEnabled = makeSyncIpcMethod({
   channel: IpcChannels.GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL,

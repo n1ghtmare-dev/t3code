@@ -75,6 +75,14 @@ function restartThroughLauncher(input: ForkTrayInput): void {
 
 // Electron removes a tray whose object is garbage collected.
 let activeTray: Electron.Tray | null = null;
+let pendingCount = 0;
+let refreshTray: (() => void) | undefined;
+
+export function setForkPendingCount(count: number) {
+  if (pendingCount === count) return;
+  pendingCount = count;
+  refreshTray?.();
+}
 
 export function installForkTray(input: ForkTrayInput): void {
   if (activeTray !== null) return;
@@ -95,9 +103,9 @@ export function installForkTray(input: ForkTrayInput): void {
       case "available":
         return `Установить обновление и перезапустить (${updateState.commits})`;
       case "up-to-date":
-        return "Обновлений нет — проверить ещё раз";
+        return "Обновлений нет · проверить ещё раз";
       case "error":
-        return "Не удалось проверить — повторить";
+        return "Не удалось проверить · повторить";
       case "idle":
         return "Проверить обновления";
     }
@@ -107,6 +115,7 @@ export function installForkTray(input: ForkTrayInput): void {
     tray.setContextMenu(
       Electron.Menu.buildFromTemplate([
         { label: `Открыть ${input.appName}`, click: input.openMain },
+        { label: `Ждут меня · ${pendingCount}`, enabled: false },
         { label: "Новое окно", click: input.newWindow },
         { type: "separator" },
         {
@@ -126,10 +135,15 @@ export function installForkTray(input: ForkTrayInput): void {
       ]),
     );
     tray.setToolTip(
-      updateState.kind === "available" ? `${input.appName} — доступно обновление` : input.appName,
+      [
+        input.appName,
+        `Ждут меня · ${pendingCount}`,
+        ...(updateState.kind === "available" ? ["доступно обновление"] : []),
+      ].join(" · "),
     );
   };
 
+  refreshTray = rebuildMenu;
   const checkForUpdates = async (announceUpToDate: boolean) => {
     if (updateState.kind === "checking") return;
     updateState = { kind: "checking" };
