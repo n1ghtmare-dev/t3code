@@ -30,7 +30,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { MissionQuestion } from "./MissionQuestion";
 import { SavedWorkspaces } from "./SavedWorkspaces";
-import { TelegramSettings } from "./TelegramRemote";
+import { TelegramSettings } from "./TelegramSettings";
 
 type Page = "running" | "waiting" | "spaces" | "telegram";
 const refOf = (shell: EnvironmentThreadShell) => scopeThreadRef(shell.environmentId, shell.id);

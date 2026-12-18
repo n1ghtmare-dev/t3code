@@ -1104,28 +1104,59 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const ForkTelegramAccount = Schema.Struct({
+  linkedAt: Schema.optional(Schema.Number),
+  id: Schema.String,
+  owner: Schema.String,
+  name: Schema.String,
+  commands: Schema.Boolean,
+  files: Schema.Boolean,
+});
 export const ForkTelegramCommand = Schema.Union([
+  Schema.Struct({ action: Schema.Literals(["open", "poll", "cancel"]), session: Schema.String }),
   Schema.Struct({
-    action: Schema.Literal("connect"),
+    action: Schema.Literal("pair"),
     session: Schema.String,
+    owner: Schema.String,
     token: Schema.String,
-    chatId: Schema.String,
     tunnel: Schema.Boolean,
+    commands: Schema.Boolean,
+    files: Schema.Boolean,
   }),
-  Schema.Struct({ action: Schema.Literals(["disconnect", "poll"]), session: Schema.String }),
-  Schema.Struct({ action: Schema.Literal("send"), session: Schema.String, text: Schema.String }),
+  Schema.Struct({
+    action: Schema.Literals(["confirm", "remove"]),
+    session: Schema.String,
+    id: Schema.String,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("send"),
+    session: Schema.String,
+    id: Schema.String,
+    text: Schema.String,
+  }),
   Schema.Struct({
     action: Schema.Literal("file"),
     session: Schema.String,
+    id: Schema.String,
     name: Schema.String,
     bytes: Schema.Uint8Array,
   }),
 ]);
 export const ForkTelegramResult = Schema.Struct({
   ok: Schema.Boolean,
+  accounts: Schema.optional(Schema.Array(ForkTelegramAccount)),
+  url: Schema.optional(Schema.String),
+  candidate: Schema.optional(ForkTelegramAccount),
+  expired: Schema.optional(Schema.Boolean),
   messageId: Schema.optional(Schema.Number),
   messages: Schema.optional(
-    Schema.Array(Schema.Struct({ text: Schema.String, replyTo: Schema.NullOr(Schema.Number) })),
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        text: Schema.String,
+        replyTo: Schema.NullOr(Schema.Number),
+      }),
+    ),
   ),
 });
 

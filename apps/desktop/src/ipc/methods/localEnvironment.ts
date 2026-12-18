@@ -1,3 +1,4 @@
+import { telegramVault } from "../../window/ForkTelegramVault.ts";
 import * as Effect from "effect/Effect";
 import * as Clock from "effect/Clock";
 import * as FileSystem from "effect/FileSystem";
@@ -15,11 +16,15 @@ import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as IpcChannels from "../channels.ts";
 import { makeIpcMethod, makeSyncIpcMethod } from "../DesktopIpc.ts";
 
-const telegram = createTelegramBridge(async (tunnel) => {
-  const session = Electron.session.fromPartition(tunnel ? "fork-telegram-tunnel" : "fork-telegram");
-  if (tunnel) await session.setProxy({ proxyRules: "http://127.0.0.1:2080" });
-  return (url, init) => session.fetch(url, init);
-});
+let telegram: ReturnType<typeof createTelegramBridge> | undefined;
+const makeBridge = (platform: NodeJS.Platform) =>
+  createTelegramBridge(async (tunnel) => {
+    const session = Electron.session.fromPartition(
+      tunnel ? "fork-telegram-tunnel" : "fork-telegram",
+    );
+    if (tunnel) await session.setProxy({ proxyRules: "http://127.0.0.1:2080" });
+    return (url, init) => session.fetch(url, init);
+  }, telegramVault(platform));
 let boundWindow: number | undefined;
 const isMainWindow = Effect.fn("desktop.ipc.fork.isMainWindow")(function* (
   sender: number | undefined,
@@ -31,7 +36,7 @@ const isMainWindow = Effect.fn("desktop.ipc.fork.isMainWindow")(function* (
     window.value.once("closed", () => {
       if (boundWindow !== sender) return;
       boundWindow = undefined;
-      telegram.stop();
+      telegram?.stop();
       setForkPendingCount(0);
     });
   }
@@ -53,8 +58,10 @@ export const forkTelegram = makeIpcMethod({
   handler: Effect.fn("desktop.ipc.fork.telegram")(function* (command, event) {
     if (!(yield* isMainWindow(event?.sender.id))) return { ok: false };
     const clock = yield* Clock.Clock;
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    const bridge = (telegram ??= makeBridge(environment.platform));
     return yield* Effect.promise(() =>
-      telegram.invoke(command, () => clock.currentTimeMillisUnsafe()),
+      bridge.invoke(command, () => clock.currentTimeMillisUnsafe()),
     );
   }),
 });

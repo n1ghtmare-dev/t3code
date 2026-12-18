@@ -1,194 +1,285 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  AuthOrchestrationOperateScope,
-  type ScopedThreadRef,
-  type ChatAttachment,
-} from "@t3tools/contracts";
-import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import { AuthOrchestrationOperateScope, type ChatAttachment } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { useState, useEffect, useEffectEvent, useRef } from "react";
-import { create } from "zustand";
-import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
-import { useThreadShell, useThreadProjection, useThreadStatus } from "../../state/entities";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useProjects,
+  useQuietThreadShells,
+  useThreadProjection,
+  useThreadStatus,
+  readThreadShell,
+} from "../../state/entities";
+import { useEnvironments } from "../../state/environments";
 import {
   readEnvironmentScope,
-  useEnvironmentScope,
+  useEnvironmentsWithScope,
   usePreparedConnection,
 } from "../../state/session";
 import { threadEnvironment, environmentThreadDetails } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { assetEnvironment } from "../../state/assets";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { resolveAssetUrl } from "../../assets/assetUrls";
 import { newMessageId, randomUUID } from "../../lib/utils";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
-import { Checkbox } from "../ui/checkbox";
 import { telegramAnswers } from "./telegramAnswers";
+import { telegramOwner, telegramTarget, routeTelegram, type Target } from "./telegramRoutes";
+import { configure, invoke, useRemote, isMain } from "./telegramSession";
 
-interface Link {
-  session: string;
-  ref: ScopedThreadRef;
-  title: string;
-  baseline: string | null;
-  commands: boolean;
-  files: boolean;
-}
-const useRemote = create<{
-  link: Link | null;
-  status: "idle" | "connecting" | "failed" | "online" | "offline";
-}>(() => ({ link: null, status: "idle" }));
-const invoke = typeof window === "undefined" ? undefined : window.desktopBridge?.forkTelegram;
-const main =
-  typeof window !== "undefined" &&
-  new URLSearchParams(window.location.search).get("windowSlot") === "main";
-
-function disconnect() {
-  const { link } = useRemote.getState();
-  useRemote.setState({ link: null, status: "idle" });
-  if (link) void invoke?.({ session: link.session, action: "disconnect" }).catch(() => undefined);
-}
-
-export function TelegramSettings() {
-  const gt = useGT();
-  const { link, status } = useRemote();
-  const ref = useThreadRouteRef();
-  const shell = useThreadShell(ref);
-  const canOperate = useEnvironmentScope(ref?.environmentId ?? null, AuthOrchestrationOperateScope);
-  const [commands, setCommands] = useState(false);
-  const [files, setFiles] = useState(false);
-  const [tunnel, setTunnel] = useState(false);
-  if (!invoke || !main)
-    return (
-      <p className="text-sm text-muted-foreground">
-        {gt("Open the main desktop window to connect Telegram.")}
-      </p>
-    );
-  if (link)
-    return (
-      <div className="mx-auto max-w-lg space-y-3 text-sm">
-        <p className="font-semibold">{link.title}</p>
-        <p>
-          {status === "connecting"
-            ? gt("Connecting…")
-            : status === "offline"
-              ? gt("Telegram unavailable. Retrying…")
-              : gt("Connected")}
-        </p>
-        <p className="text-muted-foreground">
-          {link.commands
-            ? gt("Use /status or /run followed by a task. Reply to a question to answer it.")
-            : gt("Notifications only")}
-        </p>
-        <Button variant="outline" onClick={disconnect}>
-          {gt("Disconnect")}
-        </Button>
-      </div>
-    );
-  if (!ref || !shell || !canOperate || shell.archivedAt)
-    return <p>{gt("Open a thread you can operate first.")}</p>;
+function allowed(session: string, target: Target) {
+  const state = useRemote.getState();
+  const shell = readThreadShell(target.ref);
   return (
-    <form
-      className="mx-auto max-w-lg space-y-4 text-sm"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const fields = new FormData(form);
-        const session = randomUUID();
-        const baseline = shell.latestRun?.completedAt ? shell.latestRun.runId : null;
-        useRemote.setState({
-          status: "connecting",
-          link: { session, ref, title: shell.title, baseline, commands, files },
-        });
-        form.reset();
-        const result = await invoke({
-          action: "connect",
-          session,
-          token: String(fields.get("token")).trim(),
-          chatId: String(fields.get("id")).trim(),
-          tunnel,
-        }).catch(() => null);
-        if (useRemote.getState().link?.session !== session) return;
-        useRemote.setState(result?.ok ? { status: "online" } : { status: "failed", link: null });
-      }}
-    >
-      <p className="font-semibold">{shell.title}</p>
-      <p className="text-muted-foreground">
-        {gt(
-          "Send /start to a dedicated bot first. This thread’s questions and results will go to your private chat while the main window stays open. The token is kept in memory only.",
-        )}
-      </p>
-      <Input
-        required
-        type="password"
-        autoComplete="off"
-        name="token"
-        aria-label={gt("Bot token")}
-        placeholder={gt("Bot token")}
-      />
-      <Input
-        required
-        inputMode="numeric"
-        pattern="[0-9]+"
-        name="id"
-        aria-label={gt("Your Telegram user ID")}
-        placeholder={gt("Your Telegram user ID")}
-      />
-      <label className="flex items-center gap-2">
-        <Checkbox checked={commands} onCheckedChange={setCommands} />
-        {gt("Allow replies and /run with approval required")}
-      </label>
-      <label className="flex items-center gap-2">
-        <Checkbox checked={files} onCheckedChange={setFiles} />
-        {gt("Forward attached screenshots and files up to 10 MB")}
-      </label>
-      <label className="flex items-center gap-2">
-        <Checkbox checked={tunnel} onCheckedChange={setTunnel} />
-        {gt("Use local TunnelKeeper")}
-      </label>
-      {status === "failed" ? (
-        <p className="text-destructive" role="alert">
-          {gt("Could not connect. Check the bot token, user ID and /start.")}
-        </p>
-      ) : null}
-      <Button type="submit">{gt("Connect")}</Button>
-    </form>
+    state.session === session &&
+    state.accounts.some((a) => a.id === target.account.id) &&
+    shell != null &&
+    telegramOwner(shell) === target.account.owner &&
+    readEnvironmentScope(target.ref.environmentId, AuthOrchestrationOperateScope)
   );
 }
 
-export function TelegramCoordinator() {
-  const { link, status } = useRemote();
-  return link && status !== "connecting" ? (
-    <TelegramSession key={link.session} link={link} />
-  ) : null;
+function useTargets() {
+  const accounts = useRemote((s) => s.accounts);
+  const shells = useQuietThreadShells();
+  const { environments } = useEnvironments();
+  const granted = useEnvironmentsWithScope(environments, AuthOrchestrationOperateScope);
+  const projects = useProjects();
+  const names = new Map(projects.map((p) => [JSON.stringify([p.environmentId, p.id]), p.title]));
+  const owners = new Map(accounts.map((a) => [a.owner, a]));
+  return shells.flatMap((shell) => {
+    const owner = telegramOwner(shell);
+    const account = owner ? owners.get(owner) : null;
+    if (!account || !granted.has(shell.environmentId)) return [];
+    return [
+      telegramTarget(
+        shell,
+        account,
+        names.get(JSON.stringify([shell.environmentId, shell.projectId])) ?? shell.projectId,
+      ),
+    ];
+  });
 }
 
-function TelegramSession({ link }: { link: Link }) {
+export function TelegramCoordinator() {
+  const session = useRemote((s) => s.session);
+  const active = useRemote((s) => s.accounts.length > 0 || s.pair !== null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Restore encrypted account bindings from the desktop host.
+  useEffect(() => {
+    if (!isMain) return;
+    const key = randomUUID();
+    useRemote.setState({
+      session: key,
+      accounts: [],
+      ready: false,
+      pair: null,
+      failed: false,
+      busy: false,
+      offline: false,
+    });
+    void invoke({ action: "open", session: key }).then((result) => {
+      if (useRemote.getState().session === key)
+        useRemote.setState({
+          ready: !!result?.ok,
+          accounts: result?.accounts ?? [],
+          failed: !result?.ok,
+        });
+    });
+    return () => {
+      useRemote.setState({ session: "", accounts: [], pair: null });
+    };
+  }, []);
+  return active && session ? <TelegramSession key={session} session={session} /> : null;
+}
+
+type Replies = Map<string, number>;
+function replyKey(target: Target, requestId: string) {
+  return JSON.stringify([target.account.id, target.key, requestId]);
+}
+
+function TelegramSession({ session }: { session: string }) {
   const gt = useGT();
-  const { ref, session } = link;
-  const { environmentId, threadId } = ref;
-  const shell = useThreadShell(ref);
-  const projection = useThreadProjection(ref)?.projection;
-  const status = useThreadStatus(ref);
-  const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(ref));
-  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const targets = useTargets();
+  const [since] = useState(Date.now);
+  const [replies] = useState<Replies>(() => new Map());
+  const [delivered, setDelivered] = useState(() => new Map<string, string>());
+  const [refresh, setRefresh] = useState(0);
   const start = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   const respond = useOrchestrationCommand(threadEnvironment.respondToUserInput, {
     reportFailure: false,
   });
+  const receive = useEffectEvent(async (id: string, text: string, replyTo: number | null) => {
+    const account = useRemote.getState().accounts.find((a) => a.id === id);
+    if (!account) return;
+    const send = (body: string) => invoke({ action: "send", id, session, text: body });
+    const help = account.commands
+      ? gt("Use /status, /chats or /run #code task. Reply directly to a question.")
+      : "/status · /chats";
+    const route = routeTelegram(targets, id, text);
+    if (replyTo !== null && account.commands) {
+      for (const target of targets) {
+        if (
+          target.account.id !== id ||
+          !target.shell.hasPendingUserInput ||
+          !allowed(session, target)
+        )
+          continue;
+        const requests = appAtomRegistry.get(
+          environmentThreadDetails.pendingRequestsAtom(target.ref),
+        );
+        const question = requests?.userInputs.find(
+          (q) => replies.get(replyKey(target, q.requestId)) === replyTo,
+        );
+        if (!question || question.responseCapability === "not_resumable") continue;
+        const answers = telegramAnswers(question.questions, text);
+        if (!answers) {
+          await send(gt("Use one answer per line and exact option labels."));
+          return;
+        }
+        const { environmentId, threadId } = target.ref;
+        const result = await respond({
+          environmentId,
+          input: { threadId, requestId: question.requestId, answers },
+        });
+        if (result._tag === "Success") replies.set(replyKey(target, question.requestId), -1);
+        await send(result._tag === "Success" ? gt("Sent") : gt("Failed to submit user input."));
+        return;
+      }
+      await send(help);
+      return;
+    }
+    if (route.kind === "list") {
+      const list = route.rows
+        .filter((t) => allowed(session, t))
+        .map(
+          (t) =>
+            t.label.replace(/\s+/g, " ").slice(0, 175) +
+            "\n" +
+            (t.shell.latestRun?.status ?? gt("Idle")) +
+            " · " +
+            t.shell.modelSelection.model.slice(0, 60),
+        );
+      await send(
+        [...(list.length ? list : [gt("No agents running.")]), route.next, help]
+          .filter(Boolean)
+          .join("\n\n"),
+      );
+      return;
+    }
+    if (route.kind !== "run" || !allowed(session, route.target)) {
+      await send(help);
+      return;
+    }
+    const { target, prompt } = route;
+    const { environmentId, threadId } = target.ref;
+    const shell = readThreadShell(target.ref);
+    if (!shell || telegramTarget(shell, account, "").busy) {
+      await send(gt("In progress"));
+      return;
+    }
+    const result = await start({
+      environmentId,
+      input: {
+        threadId,
+        message: { messageId: newMessageId(), role: "user", text: prompt, attachments: [] },
+        modelSelection: shell.modelSelection,
+        runtimeMode: "approval-required",
+        interactionMode: shell.interactionMode,
+        createdAt: new Date().toISOString(),
+      },
+    });
+    await send(
+      target.label + "\n" + (result._tag === "Success" ? gt("Sent") : gt("Failed to start turn.")),
+    );
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- One long poll serves all linked profiles on this desktop.
+  useEffect(() => {
+    let stopped = false;
+    let timer: number | undefined;
+    async function poll() {
+      if (stopped) return;
+      const result = await invoke({ action: "poll", session });
+      if (stopped || useRemote.getState().session !== session) return;
+      const { pair } = useRemote.getState();
+      useRemote.setState({ offline: !result?.ok });
+      if (pair && result?.candidate?.owner === pair.owner && !pair.candidate)
+        useRemote.setState({ pair: { ...pair, candidate: result.candidate } });
+      if (pair && result?.expired) {
+        await configure({ action: "cancel", session });
+        useRemote.setState({ failed: true });
+      }
+      for (const message of result?.messages ?? []) {
+        if (stopped) return;
+        await receive(message.id, message.text, message.replyTo);
+      }
+      if (!stopped && result?.ok) setRefresh((n) => n + 1);
+      if (!stopped) timer = window.setTimeout(() => void poll(), result?.ok ? 50 : 5000);
+    }
+    void poll();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [session]);
+
+  return (
+    <>
+      {targets.map((target) => {
+        const run = target.shell.latestRun;
+        const key = JSON.stringify([target.account.id, target.key]);
+        const finished =
+          !!run?.completedAt &&
+          Date.parse(run.completedAt) >= Math.max(since, target.account.linkedAt ?? 0) &&
+          delivered.get(key) !== run.runId;
+        if (!finished && !target.shell.hasPendingUserInput && !target.shell.hasPendingApprovals)
+          return null;
+        return (
+          <Notifications
+            key={key}
+            session={session}
+            target={target}
+            replies={replies}
+            refresh={refresh}
+            finished={finished}
+            delivered={(id) => setDelivered((old) => new Map(old).set(key, id))}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+function Notifications({
+  session,
+  target,
+  replies,
+  refresh,
+  finished,
+  delivered,
+}: {
+  session: string;
+  target: Target;
+  replies: Replies;
+  refresh: number;
+  finished: boolean;
+  delivered: (id: string) => void;
+}) {
+  const gt = useGT();
+  const { ref, shell, account: link } = target;
+  const { id } = link;
+  const { environmentId } = ref;
+  const projection = useThreadProjection(ref)?.projection;
+  const status = useThreadStatus(ref);
+  const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(ref));
   const connection = usePreparedConnection(environmentId);
   const asset = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
   });
-  const replies = useRef(new Map<string, number>());
-  const completed = useRef(link.baseline);
-  const current = () =>
-    useRemote.getState().link?.session === session &&
-    readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const completed = useRef<string | null>(null);
+  const current = () => allowed(session, target);
   const send = async (text: string) => {
     if (!current()) return;
-    const result = await invoke?.({ action: "send", session, text }).catch(() => null);
+    const result = await invoke({ action: "send", id, session, text });
     return result?.messageId;
   };
   const sendFile = async (file: ChatAttachment) => {
@@ -211,92 +302,30 @@ function TelegramSession({ link }: { link: Link }) {
     if (!response.ok || !current()) return false;
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.length !== file.sizeBytes || !current()) return false;
-    return (await invoke?.({ action: "file", session, bytes, name: file.name }))?.ok;
+    return (await invoke?.({ action: "file", id, session, bytes, name: file.name }))?.ok;
   };
-  const receive = useEffectEvent(async (text: string, replyTo: number | null) => {
-    if (!current() || !shell || status !== "live" || shell.archivedAt || shell.deletedAt) return;
-    const busy =
-      isThreadWorking(shell) ||
-      shell.hasPendingApprovals ||
-      shell.hasPendingUserInput ||
-      shell.pendingSubagentRequest != null ||
-      shell.latestRun?.status === "waiting";
-    if (text === "/status" || !link.commands) {
-      await send(
-        shell.title +
-          "\n" +
-          (shell.latestRun?.status ?? gt("Idle")) +
-          " · " +
-          shell.modelSelection.model,
-      );
-      return;
-    }
-    const question = requests?.userInputs.find((q) => replies.current.get(q.requestId) === replyTo);
-    if (question && question.responseCapability !== "not_resumable") {
-      const answers = telegramAnswers(question.questions, text);
-      if (!answers) {
-        await send(gt("Use one answer per line and exact option labels."));
-        return;
-      }
-      const result = await respond({
-        environmentId,
-        input: { threadId, requestId: question.requestId, answers },
-      });
-      if (result._tag === "Success") replies.current.set(question.requestId, -1);
-      await send(result._tag === "Success" ? gt("Sent") : gt("Failed to submit user input."));
-      return;
-    }
-    const prompt = replyTo === null && text.startsWith("/run ") ? text.slice(5).trim() : "";
-    if (!prompt || busy) {
-      await send(
-        busy
-          ? gt("In progress")
-          : gt("Use /status or /run followed by a task. Reply to a question to answer it."),
-      );
-      return;
-    }
-    const result = await start({
-      environmentId,
-      input: {
-        threadId,
-        message: { messageId: newMessageId(), role: "user", text: prompt, attachments: [] },
-        modelSelection: shell.modelSelection,
-        runtimeMode: "approval-required",
-        interactionMode: shell.interactionMode,
-        createdAt: new Date().toISOString(),
-      },
-    });
-    await send(result._tag === "Success" ? gt("Sent") : gt("Failed to start turn."));
-  });
+
   const notify = useEffectEvent(async () => {
-    if (
-      !current() ||
-      !shell ||
-      status !== "live" ||
-      !projection ||
-      shell.archivedAt ||
-      shell.deletedAt
-    )
-      return;
+    if (!current() || status !== "live" || !projection) return;
     const pending = [...(requests?.userInputs ?? []), ...(requests?.approvals ?? [])];
-    for (const id of replies.current.keys())
-      if (!pending.some((q) => q.requestId === id)) replies.current.delete(id);
+
     for (const request of pending) {
-      if (replies.current.has(request.requestId)) continue;
-      replies.current.set(request.requestId, -1);
+      if (replies.has(replyKey(target, request.requestId))) continue;
+      replies.set(replyKey(target, request.requestId), -1);
       const body =
         "questions" in request
           ? request.questions
               .map((q) => [q.question, ...q.options.map((o) => "• " + o.label)].join("\n"))
               .join("\n\n")
           : gt("Approval needed in T3 Code");
-      const messageId = await send(shell.title + "\n\n" + body);
-      if (messageId && replies.current.has(request.requestId))
-        replies.current.set(request.requestId, messageId);
-      else replies.current.delete(request.requestId);
+      const messageId = await send(target.label + "\n\n" + body);
+      if (messageId && replies.has(replyKey(target, request.requestId)))
+        replies.set(replyKey(target, request.requestId), messageId);
+      else replies.delete(replyKey(target, request.requestId));
     }
     const run = shell.latestRun;
     if (
+      !finished ||
       !run?.completedAt ||
       run.runId === completed.current ||
       !projection.runs.some((r) => r.id === run.runId && r.status === run.status)
@@ -309,7 +338,7 @@ function TelegramSession({ link }: { link: Link }) {
     if (final?.type === "assistant_message" && final.streaming) return;
     completed.current = run.runId;
     const body = final?.type === "assistant_message" ? final.text : "";
-    const text = shell.title + " · " + run.status + "\n\n" + body;
+    const text = target.label + " · " + run.status + "\n\n" + body;
     const sent = await send(text.slice(0, 3900));
     if (!sent) {
       if (completed.current === run.runId) completed.current = null;
@@ -327,52 +356,12 @@ function TelegramSession({ link }: { link: Link }) {
         }
       }
     }
+    delivered(run.runId);
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Long poll only for the lifetime of this Telegram session.
-  useEffect(() => {
-    let stopped = false;
-    let timer: number | undefined;
-    async function poll() {
-      if (stopped || !invoke) return;
-      const result = await invoke({ action: "poll", session }).catch(() => null);
-      if (stopped || useRemote.getState().link?.session !== session) return;
-      useRemote.setState({ status: result?.ok ? "online" : "offline" });
-      for (const message of result?.messages ?? []) {
-        if (stopped) return;
-        await receive(message.text, message.replyTo);
-      }
-      if (!stopped && result?.ok) void notify();
-      if (!stopped) timer = window.setTimeout(() => void poll(), result?.ok ? 50 : 5000);
-    }
-    void poll();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [session]);
 
-  const run = shell?.latestRun;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Publish pending decisions and finished results to the linked bot.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Mirror pending requests and completed runs to the linked private chat.
   useEffect(() => {
-    if (status === "deleted" || shell?.archivedAt || shell?.deletedAt) {
-      disconnect();
-      return;
-    }
-    if (
-      canOperate &&
-      status === "live" &&
-      (requests || (run?.completedAt && projection?.runs && projection.turnItems))
-    )
-      void notify();
-  }, [
-    canOperate,
-    status,
-    shell?.archivedAt,
-    shell?.deletedAt,
-    requests,
-    run,
-    projection?.runs,
-    projection?.turnItems,
-  ]);
+    if (status === "live" && projection && (requests || finished) && refresh >= 0) void notify();
+  }, [status, projection, requests, finished, refresh]);
   return null;
 }
