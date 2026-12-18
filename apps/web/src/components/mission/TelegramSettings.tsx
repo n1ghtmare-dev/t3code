@@ -12,7 +12,7 @@ import { useRemote, isMain, configure, invoke } from "./telegramSession";
 export function TelegramSettings() {
   const gt = useGT();
   const name = useUiStateStore((s) => s.threadOwnerName);
-  const { session, accounts, pair, ready, offline, failed, busy } = useRemote();
+  const { session, accounts, pair, ready, offline, failed, busy, botConfigured } = useRemote();
   const [commands, setCommands] = useState(false);
   const [files, setFiles] = useState(false);
   const [tunnel, setTunnel] = useState(false);
@@ -143,7 +143,7 @@ export function TelegramSettings() {
             });
           }}
         >
-          {!accounts.length ? (
+          {!accounts.length && (!botConfigured || failed) ? (
             <>
               <p>
                 {gt("Set up one dedicated bot for this computer. Its token is stored encrypted.")}{" "}

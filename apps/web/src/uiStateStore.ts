@@ -51,7 +51,7 @@ export interface UiProjectState {
   threadOwnerName: string | null;
   /** List only this person's threads; null lists everyone's. */
   sidebarOwnerFilter: string | null;
-  /** List only threads in work, or used in the last 24 hours; null lists all. */
+  /** List running threads or threads in the selected time window; null lists all. */
   sidebarActivityFilter: ThreadActivityFilter | null;
 }
 

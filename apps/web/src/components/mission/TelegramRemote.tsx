@@ -71,6 +71,7 @@ export function TelegramCoordinator() {
       session: key,
       accounts: [],
       ready: false,
+      botConfigured: false,
       pair: null,
       failed: false,
       busy: false,
@@ -80,6 +81,7 @@ export function TelegramCoordinator() {
       if (useRemote.getState().session === key)
         useRemote.setState({
           ready: !!result?.ok,
+          botConfigured: result?.botConfigured === true,
           accounts: result?.accounts ?? [],
           failed: !result?.ok,
         });

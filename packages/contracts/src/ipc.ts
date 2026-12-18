@@ -1144,6 +1144,7 @@ export const ForkTelegramCommand = Schema.Union([
 ]);
 export const ForkTelegramResult = Schema.Struct({
   ok: Schema.Boolean,
+  botConfigured: Schema.optional(Schema.Boolean),
   accounts: Schema.optional(Schema.Array(ForkTelegramAccount)),
   url: Schema.optional(Schema.String),
   candidate: Schema.optional(ForkTelegramAccount),

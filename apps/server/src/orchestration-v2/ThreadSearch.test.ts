@@ -1041,6 +1041,7 @@ it.layer(layerTest)("ThreadSearch short words outside ASCII", (it) => {
         [
           thread(russian, project),
           message(russian, "russian", "user", "В логах ошибка"),
+          message(russian, "russian-short", "user", "Настрой ТГ и T3"),
           thread(french, project),
           message(french, "french", "user", "École fermée à Lyon"),
           message(french, "french-shout", "user", "Météo école"),
@@ -1055,6 +1056,9 @@ it.layer(layerTest)("ThreadSearch short words outside ASCII", (it) => {
 
       const assertMatches = Effect.gen(function* () {
         assert.deepEqual(yield* threadIds("ошибка в"), [russian]);
+        assert.deepEqual(yield* threadIds("тг"), [russian]);
+        assert.deepEqual(yield* threadIds("t3"), [russian]);
+        assert.deepEqual(yield* threadIds("настрой тг"), [russian]);
         assert.deepEqual(yield* threadIds("fermée éc"), [french]);
         assert.deepEqual(yield* threadIds("ecole fermée"), [french]);
         assert.deepEqual(yield* threadIds("école me"), [french]);

@@ -5,13 +5,12 @@ import {
   toSortableTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
 
-// Fork: narrows the sidebar to threads that are running now, or were used in the last day.
-export type ThreadActivityFilter = "working" | "recent";
-
-const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
+// Keep the stored "recent" key for existing 24-hour filters and workspaces.
+export const activityHours = { recent: 24, recent48: 48, recent72: 72 } as const;
+export type ThreadActivityFilter = "working" | keyof typeof activityHours;
 
 export function isThreadActivityFilter(value: unknown): value is ThreadActivityFilter {
-  return value === "working" || value === "recent";
+  return value === "working" || (typeof value === "string" && Object.hasOwn(activityHours, value));
 }
 
 type ActivityThread = Parameters<typeof isThreadWorking>[0] &
@@ -39,6 +38,6 @@ export function filterThreadsByActivity<T extends ActivityThread>(
     if (filter === "working") return isThreadInWork(thread);
     if (isThreadInWork(thread)) return true;
     const at = toSortableTimestamp(resolveThreadActivityTimestamp(thread) ?? undefined);
-    return at !== null && nowMs - at <= RECENT_WINDOW_MS;
+    return at !== null && nowMs - at <= activityHours[filter] * 60 * 60 * 1000;
   });
 }

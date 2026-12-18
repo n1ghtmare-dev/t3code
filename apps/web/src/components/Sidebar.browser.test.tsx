@@ -25,6 +25,7 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
+import { useThreadSearch } from "../state/queries";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { useProjects, useServerConfigs, useQuietThreadShells } from "../state/entities";
@@ -43,6 +44,7 @@ vi.mock(import("../state/olderSettledShelf"), async (original) => {
   return { ...actual, useOlderSettledShelf: vi.fn(actual.useOlderSettledShelf) };
 });
 vi.mock("../state/entities", { spy: true });
+vi.mock("../state/queries", { spy: true });
 vi.mock("../hooks/useHandleNewThread", { spy: true });
 vi.mock("../hooks/useNowMinute", { spy: true });
 vi.mock("../hooks/useThreadRouteTarget", { spy: true });
@@ -85,6 +87,41 @@ function project(id: string): Project {
 }
 
 describe("sidebar header new thread", () => {
+  it("shows a matching user prompt even when the thread title also matches", async () => {
+    const group = project("music");
+    const thread = { ...threadShell(group.id, 1), title: "Playlist changes" };
+    vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
+    vi.mocked(useProjects).mockReturnValue([group]);
+    vi.mocked(useThreadSearch).mockReturnValue({
+      query: "playlist",
+      isPending: false,
+      failed: false,
+      matches: [
+        {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+          projectId: thread.projectId,
+          source: "user",
+          snippet: "Update the playlist with summer tracks",
+          messageCreatedAt: thread.createdAt,
+        },
+      ],
+    });
+    await using screen = await render(
+      <SidebarProvider className="flex-col">
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await userEvent.type(screen.getByRole("combobox", { name: "Search threads" }), "playlist");
+    await vi.waitFor(() =>
+      expect(document.querySelector("#sidebar-thread-search-results")?.textContent).toContain(
+        "summer tracks",
+      ),
+    );
+    expect(document.querySelectorAll("#sidebar-thread-search-results [role=option]")).toHaveLength(
+      1,
+    );
+  });
   it("shows distinct Clawd filters side by side", async () => {
     using stack = new DisposableStack();
     const initial = useUiStateStore.getState();
@@ -122,6 +159,13 @@ describe("sidebar header new thread", () => {
     show.mockResolvedValueOnce("working");
     await userEvent.click(filters[0]!);
     await vi.waitFor(() => expect(show.mock.lastCall?.[0][1].id).toBe("working"));
+    expect(
+      show.mock.lastCall?.[0].slice(2).map((option: { label: string }) => option.label),
+    ).toEqual([
+      "Used in the last 24 hours",
+      "Used in the last 48 hours",
+      "Used in the last 72 hours",
+    ]);
     await userEvent.click(screen.getByRole("button", { name: "All threads", exact: true }));
     await expect.element(screen.getByRole("button", { name: "Show threads: all" })).toBeVisible();
     await userEvent.click(filters[1]!);

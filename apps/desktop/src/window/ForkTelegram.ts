@@ -74,7 +74,11 @@ export function createTelegramBridge(prepare: (tunnel: boolean) => Promise<Fetch
         stop();
         const raw = vault.read();
         current = start(command.session, now(), raw === null ? undefined : decodeSaved(raw));
-        return { ok: true, accounts: current.config.links.map((l) => l.account) };
+        return {
+          ok: true,
+          accounts: current.config.links.map((l) => l.account),
+          ...(raw !== null ? { botConfigured: true } : {}),
+        };
       }
       const active = current;
       if (!active || active.session !== command.session) return { ok: false };
@@ -109,7 +113,7 @@ export function createTelegramBridge(prepare: (tunnel: boolean) => Promise<Fetch
       if (command.action === "pair") {
         if (!command.owner.trim() || accounts().some((a) => a.owner === command.owner))
           return { ok: false };
-        if (!active.config.links.length) {
+        if (!active.config.links.length && command.token) {
           active.config = { token: command.token, tunnel: command.tunnel, links: [] };
           active.fetcher = undefined;
         }
@@ -132,8 +136,9 @@ export function createTelegramBridge(prepare: (tunnel: boolean) => Promise<Fetch
       if (command.action === "cancel") {
         active.pair = null;
         if (!active.config.links.length) {
+          const raw = vault.read();
           stop();
-          current = start(command.session, now());
+          current = start(command.session, now(), raw === null ? undefined : decodeSaved(raw));
         }
         return { ok: true };
       }

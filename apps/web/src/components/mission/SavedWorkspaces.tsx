@@ -19,7 +19,9 @@ const Workspace = Schema.Struct({
   sidebarProjectScopeKeys: keys,
   sidebarMachineFilter: keys,
   sidebarOwnerFilter: Schema.NullOr(Schema.String),
-  sidebarActivityFilter: Schema.NullOr(Schema.Literals(["working", "recent"])),
+  sidebarActivityFilter: Schema.NullOr(
+    Schema.Literals(["working", "recent", "recent48", "recent72"]),
+  ),
   projectExpandedById: Schema.Record(Schema.String, Schema.Boolean),
 });
 const Workspaces = Schema.Array(Workspace);

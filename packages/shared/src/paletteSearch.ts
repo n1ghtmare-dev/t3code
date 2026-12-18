@@ -462,7 +462,8 @@ const MESSAGE_TOKEN_MIN_LENGTH = 3;
 /**
  * Keep accents: the server index folds Latin accents, and stripping marks breaks Korean/Japanese.
  * Every `long` token must match; `short` tokens only narrow hits. No long tokens means no search.
- * Two CJK characters count as long.
+ * Two CJK characters count as long. A standalone Cyrillic pair or letter-digit
+ * identifier (ТГ, ИИ, T3) can start a search without disabling the index for longer queries.
  */
 export function messageSearchTokens(query: string): {
   readonly long: ReadonlyArray<string>;
@@ -480,7 +481,12 @@ export function messageSearchTokens(query: string): {
     .filter((token) => token.length > 0);
   const searchable = (token: string) => {
     const length = Array.from(token).length;
-    return length >= MESSAGE_TOKEN_MIN_LENGTH || (length === 2 && hasCjkWord(token));
+    return (
+      length >= MESSAGE_TOKEN_MIN_LENGTH ||
+      (length === 2 &&
+        (hasCjkWord(token) ||
+          (tokens.length === 1 && /^(?:\p{Script=Cyrillic}{2}|\p{L}\d|\d\p{L})$/u.test(token))))
+    );
   };
   return {
     long: tokens.filter(searchable),

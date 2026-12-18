@@ -28,8 +28,8 @@ const update = (
     reply_to_message: { message_id: 4 },
   },
 });
-function setup() {
-  let stored: string | null = null;
+function setup(initial: string | null = null) {
+  let stored: string | null = initial;
   let nonce = 0;
   let time = 1000000;
   const queue: ReturnType<typeof update>[] = [];
@@ -76,6 +76,18 @@ function setup() {
   };
 }
 describe("Telegram profile linking", () => {
+  it("uses a preconfigured bot on first pairing and after cancellation without disclosing its token", async () => {
+    const { invoke } = setup(JSON.stringify({ token: pair.token, tunnel: true, links: [] }));
+    expect(await invoke({ action: "open", session })).toEqual({
+      ok: true,
+      accounts: [],
+      botConfigured: true,
+    });
+    const request = { ...pair, token: "" };
+    expect(await invoke(request)).toEqual({ ok: true, url: "https://t.me/test_bot?start=1" });
+    await invoke({ action: "cancel", session });
+    expect(await invoke(request)).toEqual({ ok: true, url: "https://t.me/test_bot?start=3" });
+  });
   it("requires a fresh private start link and local confirmation", async () => {
     const { invoke, queue, poll, expire } = setup();
     await invoke({ action: "open", session });
@@ -98,7 +110,11 @@ describe("Telegram profile linking", () => {
     await link("Alex", 42);
     const { accounts } = await link("Sam", 99);
     expect(accounts).toHaveLength(2);
-    expect(await invoke({ action: "open", session })).toEqual({ ok: true, accounts });
+    expect(await invoke({ action: "open", session })).toEqual({
+      ok: true,
+      accounts,
+      botConfigured: true,
+    });
     queue.push(
       update(9, 42, "/run stale", 42, 1000),
       update(10, 42, "/status"),

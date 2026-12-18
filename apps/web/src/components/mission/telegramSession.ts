@@ -11,6 +11,7 @@ export const useRemote = create<{
   accounts: readonly Account[];
   pair: Pair | null;
   ready: boolean;
+  botConfigured: boolean;
   offline: boolean;
   failed: boolean;
   busy: boolean;
@@ -19,6 +20,7 @@ export const useRemote = create<{
   accounts: [],
   pair: null,
   ready: false,
+  botConfigured: false,
   offline: false,
   failed: false,
   busy: false,
@@ -48,7 +50,9 @@ export async function configure(
     useRemote.setState({
       busy: false,
       pair: null,
-      ...(result.accounts ? { accounts: result.accounts } : {}),
+      ...(result.accounts
+        ? { accounts: result.accounts, botConfigured: result.accounts.length > 0 }
+        : {}),
     });
   } else useRemote.setState({ busy: false, failed: true });
 }

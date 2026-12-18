@@ -52,4 +52,17 @@ describe("filterThreadsByActivity", () => {
       ),
     ).toEqual(["old", "waiting", "delegated"]);
   });
+
+  it.each([
+    ["recent", 24],
+    ["recent48", 48],
+    ["recent72", 72],
+  ] as const)("uses an inclusive rolling window for %s", (filter, hours) => {
+    const edge = NOW - hours * 3600000;
+    const at = (time: number) =>
+      thread(String(time), { latestUserMessageAt: new Date(time).toISOString() });
+    expect(
+      ids(filterThreadsByActivity([at(edge - 1), at(edge), waiting], filter, NOW, () => false)),
+    ).toEqual([String(edge), "waiting"]);
+  });
 });

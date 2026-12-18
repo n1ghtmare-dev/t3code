@@ -134,7 +134,12 @@ const accentedForms = Map.groupBy(
 );
 // Only text that may hold one of those letters (by UTF-8 lead byte) needs the GLOB:
 // lower() already folds ASCII case.
-const MESSAGE_HOLDS_ACCENTED_LATIN = [
+const MESSAGE_HOLDS_CASE_VARIANTS = [
+  // SQLite lower() also leaves Cyrillic uppercase when scanning without trigrams.
+  "d0",
+  "d1",
+  "d2",
+  "d3",
   ...new Set(
     [...accentedForms.values()].flat().map((char) => Buffer.from(char).toString("hex", 0, 1)),
   ),
@@ -145,6 +150,7 @@ const MESSAGE_HOLDS_ACCENTED_LATIN = [
 /** A GLOB pattern for `token` anywhere, in any case and with or without Latin accents. */
 function accentInsensitiveGlob(token: string): string {
   const pattern = Array.from(token, (char) => {
+    if (/^\p{Script=Cyrillic}$/u.test(char)) return `[${char}${char.toUpperCase()}]`;
     const letter = foldSearchQuery(char);
     if (/^[a-z]$/.test(letter)) {
       return `[${letter}${letter.toUpperCase()}${accentedForms.get(letter)?.join("") ?? ""}]`;
@@ -166,7 +172,7 @@ function buildMessageSearch(
 ): Omit<typeof SearchRequest.Type, "projectId" | "excludedThreadIds"> | null {
   const { long, short } = messageSearchTokens(query);
   if (long.length === 0) return null;
-  // Two-character CJK words are too short for trigrams.
+  // Two-character terms are too short for trigrams.
   const indexed = hasIndex && long.every((token) => Array.from(token).length >= 3);
   const narrowing = short.filter((token) => !NON_ASCII.test(token));
   return {
@@ -307,7 +313,7 @@ export const messageHitsQuery = (
           json_each(${substrings}) AS substring
         WHERE instr(lower(message.text), json_extract(substring.value, '$.token')) = 0
           AND NOT (
-            (${sql.literal(MESSAGE_HOLDS_ACCENTED_LATIN)})
+            (${sql.literal(MESSAGE_HOLDS_CASE_VARIANTS)})
             AND message.text GLOB json_extract(substring.value, '$.accentInsensitive')
           )
       )

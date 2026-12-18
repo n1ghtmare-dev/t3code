@@ -48,6 +48,7 @@ import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSear
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
   filterThreadsByActivity,
+  activityHours,
   isThreadActivityFilter,
   type ThreadActivityFilter,
 } from "../threadActivityFilter.logic";
@@ -1190,7 +1191,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threads = filterThreadsByActivity(
     threadsWithLaunches,
     activityFilter,
-    activityFilter === "recent" ? Date.parse(`${nowMinute}:00Z`) : 0,
+    Date.parse(`${nowMinute}:00Z`),
     isRouteThread,
   );
   const routeRowThreadKey =
@@ -1472,31 +1473,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           // A list filter, as on mobile: a pick would move rows unexplained.
           { picks: false },
         );
-  const serverMatchByKey = new Map(
+  // A title hit still needs its matching prompt for the snippet and jump to message.
+  const threadSearchMatchByKey = new Map(
     rankedServerMatches.map((match) => [threadSearchMatchKey(match), match] as const),
   );
   const [shownMessageOrder, setShownMessageOrder] = useState<ShownOrder | null>(null);
   const messageOrder = nextShownOrder(
     shownMessageOrder,
     threadSearch.query,
-    [...serverMatchByKey.keys()],
+    [...threadSearchMatchByKey.keys()],
     Number.POSITIVE_INFINITY,
   );
   if (messageOrder !== shownMessageOrder) setShownMessageOrder(messageOrder);
   const { titleMatches: threadTitleResults, contentMatches: threadContentResults } =
     searchSidebarThreads(searchableThreads, threadSearchQuery, new Set(messageOrder.keys));
   const threadSearchResults = [...threadTitleResults, ...threadContentResults];
-  // Only rows listed for their messages show one, and open find on it.
-  const threadSearchMatchByKey = new Map(
-    threadContentResults.flatMap((thread) => {
-      const key = threadSearchMatchKey({
-        environmentId: thread.environmentId,
-        threadId: thread.id,
-      });
-      const match = serverMatchByKey.get(key);
-      return match ? [[key, match] as const] : [];
-    }),
-  );
   const threadSearchResultKeys = threadSearchResults.map((thread) =>
     scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
   );
@@ -3202,8 +3193,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   label={
                     activityFilter === "working"
                       ? gt("Show threads: in work")
-                      : activityFilter === "recent"
-                        ? gt("Show threads: used in the last 24 hours")
+                      : activityFilter !== null
+                        ? gt("Show threads: used in the last {hours} hours", {
+                            hours: activityHours[activityFilter],
+                          })
                         : gt("Show threads: all")
                   }
                   onClick={(event) => {
@@ -3224,11 +3217,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label: gt("In work"),
                               checked: activityFilter === "working",
                             },
-                            {
-                              id: "recent",
-                              label: gt("Used in the last 24 hours"),
-                              checked: activityFilter === "recent",
-                            },
+                            ...Object.entries(activityHours).map(([id, hours]) => ({
+                              id,
+                              label: gt("Used in the last {hours} hours", { hours }),
+                              checked: activityFilter === id,
+                            })),
                           ],
                           position,
                           contextMenuSourceOf(event),
