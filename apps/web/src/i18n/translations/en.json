@@ -12827,5 +12827,11 @@
   "28491f579a46f7f5": "(this computer)",
   "921d0ab69b209dfe": "Could not connect to the team server",
   "ff58609135f2b633": "It will be tried again on the next start.",
-  "13bbc715c327113e": "Connected to the team server"
+  "13bbc715c327113e": "Connected to the team server",
+  "1b5d69630185ca56": "Show threads: in work",
+  "515c50377fa604bd": "Show threads: used in the last 24 hours",
+  "ea8efecdff1bea7d": "Show threads: all",
+  "5cba2c5bf39f6de2": "All threads",
+  "54ca1bc2a3f19dd2": "In work",
+  "51a99fbe222dc157": "Used in the last 24 hours"
 }

@@ -12825,5 +12825,11 @@
   "28491f579a46f7f5": "(den här datorn)",
   "921d0ab69b209dfe": "Det gick inte att ansluta till teamservern",
   "ff58609135f2b633": "Ett nytt försök görs vid nästa start.",
-  "13bbc715c327113e": "Ansluten till teamservern"
+  "13bbc715c327113e": "Ansluten till teamservern",
+  "1b5d69630185ca56": "Visa trådar: pågående",
+  "515c50377fa604bd": "Visa trådar: använda senaste 24 timmarna",
+  "ea8efecdff1bea7d": "Visa trådar: alla",
+  "5cba2c5bf39f6de2": "Alla trådar",
+  "54ca1bc2a3f19dd2": "Pågående",
+  "51a99fbe222dc157": "Använda senaste 24 timmarna"
 }

@@ -23,6 +23,7 @@ function makeUiState(overrides: Partial<UiState> = {}): UiState {
     sidebarMachineFilter: [],
     threadOwnerName: null,
     sidebarOwnerFilter: null,
+    sidebarActivityFilter: null,
     threadLastVisitedAtById: {},
     threadChangedFilesExpandedById: {},
     defaultAdvertisedEndpointKey: null,
@@ -132,6 +133,7 @@ describe("parsePersistedState", () => {
       sidebarMachineFilter: [],
       threadOwnerName: null,
       sidebarOwnerFilter: null,
+      sidebarActivityFilter: null,
       pullRequestMergeMethod: "merge",
       threadChangedFilesExpandedById: {
         "environment:thread-1": {
@@ -247,6 +249,7 @@ describe("uiStateStore persistence", () => {
       sidebarMachineFilter: [],
       threadOwnerName: null,
       sidebarOwnerFilter: null,
+      sidebarActivityFilter: null,
       threadChangedFilesExpansionVersion: 2,
       threadChangedFilesExpandedById: {
         "environment:thread-1": {

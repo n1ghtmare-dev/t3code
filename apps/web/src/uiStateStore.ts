@@ -1,3 +1,4 @@
+import { isThreadActivityFilter, type ThreadActivityFilter } from "./threadActivityFilter.logic";
 import { Debouncer } from "@tanstack/react-pacer";
 import { PullRequestMergeMethod } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -34,6 +35,7 @@ export interface PersistedUiState {
   sidebarMachineFilter?: string[];
   threadOwnerName?: string | null;
   sidebarOwnerFilter?: string | null;
+  sidebarActivityFilter?: string | null;
   threadChangedFilesExpansionVersion?: number;
   threadChangedFilesExpandedById?: Record<string, Record<string, boolean>>;
   pullRequestMergeMethod?: string;
@@ -49,6 +51,8 @@ export interface UiProjectState {
   threadOwnerName: string | null;
   /** List only this person's threads; null lists everyone's. */
   sidebarOwnerFilter: string | null;
+  /** List only threads in work, or used in the last 24 hours; null lists all. */
+  sidebarActivityFilter: ThreadActivityFilter | null;
 }
 
 export interface UiThreadState {
@@ -74,6 +78,7 @@ const initialState: UiState = {
   sidebarMachineFilter: [],
   threadOwnerName: null,
   sidebarOwnerFilter: null,
+  sidebarActivityFilter: null,
   threadLastVisitedAtById: {},
   threadChangedFilesExpandedById: {},
   defaultAdvertisedEndpointKey: null,
@@ -170,6 +175,9 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
     sidebarMachineFilter: sanitizeStringArray(parsed.sidebarMachineFilter),
     threadOwnerName: sanitizeOptionalKey(parsed.threadOwnerName),
     sidebarOwnerFilter: sanitizeOptionalKey(parsed.sidebarOwnerFilter),
+    sidebarActivityFilter: isThreadActivityFilter(parsed.sidebarActivityFilter)
+      ? parsed.sidebarActivityFilter
+      : null,
     pullRequestMergeMethod: isPullRequestMergeMethod(parsed.pullRequestMergeMethod)
       ? parsed.pullRequestMergeMethod
       : initialState.pullRequestMergeMethod,
@@ -257,6 +265,7 @@ export function persistState(state: UiState): void {
         sidebarMachineFilter: state.sidebarMachineFilter,
         threadOwnerName: state.threadOwnerName,
         sidebarOwnerFilter: state.sidebarOwnerFilter,
+        sidebarActivityFilter: state.sidebarActivityFilter,
         threadChangedFilesExpansionVersion: THREAD_CHANGED_FILES_EXPANSION_VERSION,
         threadChangedFilesExpandedById: state.threadChangedFilesExpandedById,
         pullRequestMergeMethod: state.pullRequestMergeMethod,
@@ -472,6 +481,7 @@ interface UiStateStore extends UiState {
   setSidebarMachineFilter: (environmentIds: readonly string[]) => void;
   setThreadOwnerName: (name: string | null) => void;
   setSidebarOwnerFilter: (owner: string | null) => void;
+  setSidebarActivityFilter: (filter: ThreadActivityFilter | null) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
   reorderProjects: (
@@ -497,6 +507,10 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
     set((state) => setSidebarMachineFilter(state, environmentIds)),
   setThreadOwnerName: (name) =>
     set((state) => (state.threadOwnerName === name ? state : { ...state, threadOwnerName: name })),
+  setSidebarActivityFilter: (filter) =>
+    set((state) =>
+      state.sidebarActivityFilter === filter ? state : { ...state, sidebarActivityFilter: filter },
+    ),
   setSidebarOwnerFilter: (owner) =>
     set((state) =>
       state.sidebarOwnerFilter === owner ? state : { ...state, sidebarOwnerFilter: owner },

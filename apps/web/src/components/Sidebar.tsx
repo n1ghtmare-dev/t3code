@@ -46,6 +46,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
+import { filterThreadsByActivity } from "../threadActivityFilter.logic";
 import {
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,
@@ -73,10 +74,10 @@ import {
   ChevronDownIcon,
   FolderIcon,
   FolderPlusIcon,
-  ListFilterIcon,
   MonitorIcon,
   UserIcon,
   PlusIcon,
+  ActivityIcon,
   SettingsIcon,
 } from "lucide-react";
 import {
@@ -113,12 +114,7 @@ import { openAppWindow } from "../appWindows";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { requestThreadOwnerName } from "./ThreadOwnerNameDialog";
 import { useSetThreadOwner } from "../hooks/useThreadOwnership";
-import {
-  filterThreadsByOwner,
-  knownThreadOwners,
-  ownerTagFor,
-  ownersOfThread,
-} from "../threadOwnership.logic";
+import { filterThreadsByOwner, knownThreadOwners, ownersOfThread } from "../threadOwnership.logic";
 import {
   filterThreadsByMachine,
   machineMenuLabels,
@@ -1160,10 +1156,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const setThreadOwner = useSetThreadOwner();
   const isRouteThread = (thread: (typeof allThreadShells)[number]) =>
     threadShellKey(thread) === routeThreadKey;
-  const threads = filterThreadsByOwner(
-    filterThreadsByMachine(allThreadShells, machineFilter, isRouteThread),
-    ownerFilter,
-    threadShellTags,
+  const activityFilter = useUiStateStore((store) => store.sidebarActivityFilter);
+  const setActivityFilter = useUiStateStore((store) => store.setSidebarActivityFilter);
+  const threads = filterThreadsByActivity(
+    filterThreadsByOwner(
+      filterThreadsByMachine(allThreadShells, machineFilter, isRouteThread),
+      ownerFilter,
+      threadShellTags,
+      isRouteThread,
+    ),
+    activityFilter,
+    // oxlint-disable-next-line react/purity -- The 24-hour window samples the clock on each render of the list; a stale minute does not matter.
+    Date.now(),
     isRouteThread,
   );
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
@@ -3176,79 +3180,135 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               ownerFilter={
-                <SidebarHeaderIconButton
-                  label={
-                    ownerFilter === null
-                      ? gt("Show threads by: everyone")
-                      : gt("Show threads by: {name}", { name: ownerFilter })
-                  }
-                  className={ownerFilter === null ? undefined : "text-primary"}
-                  onClick={(event) => {
-                    const api = readLocalApi();
-                    if (!api) return;
-                    const position = { x: event.clientX, y: event.clientY };
-                    const others = knownThreadOwners(allThreadShells, threadShellTags).filter(
-                      (owner) => owner !== threadOwnerName,
-                    );
-                    void (async () => {
-                      const clicked = await settlePromise(() =>
-                        api.contextMenu.show(
-                          [
-                            { id: "all", label: gt("Everyone"), checked: ownerFilter === null },
-                            {
-                              id: "mine",
-                              label:
-                                threadOwnerName === null
-                                  ? gt("Only mine…")
-                                  : gt("Only mine ({name})", { name: threadOwnerName }),
-                              checked: ownerFilter !== null && ownerFilter === threadOwnerName,
-                            },
-                            ...others.map((owner, index) => ({
-                              id: `owner:${owner}`,
-                              label: owner,
-                              checked: ownerFilter === owner,
-                              ...(index === 0 ? { separatorBefore: true } : {}),
-                            })),
-                            {
-                              id: "rename",
-                              label:
-                                threadOwnerName === null
-                                  ? gt("Set my name on this device…")
-                                  : gt("Change my name on this device…"),
-                              separatorBefore: true,
-                            },
-                          ],
-                          position,
-                          contextMenuSourceOf(event),
-                        ),
+                <>
+                  <SidebarHeaderIconButton
+                    label={
+                      activityFilter === "working"
+                        ? gt("Show threads: in work")
+                        : activityFilter === "recent"
+                          ? gt("Show threads: used in the last 24 hours")
+                          : gt("Show threads: all")
+                    }
+                    onClick={(event) => {
+                      const api = readLocalApi();
+                      if (!api) return;
+                      const position = { x: event.clientX, y: event.clientY };
+                      void (async () => {
+                        const clicked = await settlePromise(() =>
+                          api.contextMenu.show(
+                            [
+                              {
+                                id: "all",
+                                label: gt("All threads"),
+                                checked: activityFilter === null,
+                              },
+                              {
+                                id: "working",
+                                label: gt("In work"),
+                                checked: activityFilter === "working",
+                              },
+                              {
+                                id: "recent",
+                                label: gt("Used in the last 24 hours"),
+                                checked: activityFilter === "recent",
+                              },
+                            ],
+                            position,
+                            contextMenuSourceOf(event),
+                          ),
+                        );
+                        if (clicked._tag === "Failure" || clicked.value === null) return;
+                        setActivityFilter(
+                          clicked.value === "working" || clicked.value === "recent"
+                            ? clicked.value
+                            : null,
+                        );
+                        clearSelection();
+                        scrollSidebarToTop(sidebarContentRef.current);
+                      })();
+                    }}
+                  >
+                    <ActivityIcon />
+                    {activityFilter === null ? null : (
+                      <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+                    )}
+                  </SidebarHeaderIconButton>
+                  <SidebarHeaderIconButton
+                    label={
+                      ownerFilter === null
+                        ? gt("Show threads by: everyone")
+                        : gt("Show threads by: {name}", { name: ownerFilter })
+                    }
+                    onClick={(event) => {
+                      const api = readLocalApi();
+                      if (!api) return;
+                      const position = { x: event.clientX, y: event.clientY };
+                      const others = knownThreadOwners(allThreadShells, threadShellTags).filter(
+                        (owner) => owner !== threadOwnerName,
                       );
-                      if (clicked._tag === "Failure" || clicked.value === null) return;
-                      if (clicked.value === "all") {
-                        setOwnerFilter(null);
-                      } else if (clicked.value.startsWith("owner:")) {
-                        setOwnerFilter(clicked.value.slice("owner:".length));
-                      } else {
-                        let name = threadOwnerName;
-                        if (clicked.value === "rename" || name === null) {
-                          name = await requestThreadOwnerName(threadOwnerName);
-                          if (name === null) return;
-                          setThreadOwnerName(name);
+                      void (async () => {
+                        const clicked = await settlePromise(() =>
+                          api.contextMenu.show(
+                            [
+                              { id: "all", label: gt("Everyone"), checked: ownerFilter === null },
+                              {
+                                id: "mine",
+                                label:
+                                  threadOwnerName === null
+                                    ? gt("Only mine…")
+                                    : gt("Only mine ({name})", { name: threadOwnerName }),
+                                checked: ownerFilter !== null && ownerFilter === threadOwnerName,
+                              },
+                              ...others.map((owner, index) => ({
+                                id: `owner:${owner}`,
+                                label: owner,
+                                checked: ownerFilter === owner,
+                                ...(index === 0 ? { separatorBefore: true } : {}),
+                              })),
+                              {
+                                id: "rename",
+                                label:
+                                  threadOwnerName === null
+                                    ? gt("Set my name on this device…")
+                                    : gt("Change my name on this device…"),
+                                separatorBefore: true,
+                              },
+                            ],
+                            position,
+                            contextMenuSourceOf(event),
+                          ),
+                        );
+                        if (clicked._tag === "Failure" || clicked.value === null) return;
+                        if (clicked.value === "all") {
+                          setOwnerFilter(null);
+                        } else if (clicked.value.startsWith("owner:")) {
+                          setOwnerFilter(clicked.value.slice("owner:".length));
+                        } else {
+                          let name = threadOwnerName;
+                          if (clicked.value === "rename" || name === null) {
+                            name = await requestThreadOwnerName(threadOwnerName);
+                            if (name === null) return;
+                            setThreadOwnerName(name);
+                          }
+                          // Renaming keeps a mine-only list on the new name.
+                          if (
+                            clicked.value === "mine" ||
+                            (ownerFilter !== null && ownerFilter === threadOwnerName)
+                          ) {
+                            setOwnerFilter(name);
+                          }
                         }
-                        // Renaming keeps a mine-only list on the new name.
-                        if (
-                          clicked.value === "mine" ||
-                          (ownerFilter !== null && ownerFilter === threadOwnerName)
-                        ) {
-                          setOwnerFilter(name);
-                        }
-                      }
-                      clearSelection();
-                      scrollSidebarToTop(sidebarContentRef.current);
-                    })();
-                  }}
-                >
-                  <UserIcon />
-                </SidebarHeaderIconButton>
+                        clearSelection();
+                        scrollSidebarToTop(sidebarContentRef.current);
+                      })();
+                    }}
+                  >
+                    <UserIcon />
+                    {ownerFilter === null ? null : (
+                      <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+                    )}
+                  </SidebarHeaderIconButton>
+                </>
               }
               machineFilter={
                 knownEnvironmentIds.size > 1 ? (
@@ -3262,7 +3322,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               .join(", "),
                           })
                     }
-                    className={machineFilter === null ? undefined : "text-primary"}
                     onClick={(event) => {
                       const api = readLocalApi();
                       if (!api) return;
@@ -3311,7 +3370,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   >
                     <MonitorIcon />
                     {machineFilter === null ? null : (
-                      <span className="absolute -top-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] leading-none font-semibold text-primary-foreground">
+                      <span className="absolute -top-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-3xs leading-none font-semibold text-primary-foreground">
                         {machineFilter.size}
                       </span>
                     )}

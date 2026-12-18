@@ -12818,5 +12818,11 @@
   "28491f579a46f7f5": "(cet ordinateur)",
   "921d0ab69b209dfe": "Impossible de se connecter au serveur de l’équipe",
   "ff58609135f2b633": "Une nouvelle tentative aura lieu au prochain démarrage.",
-  "13bbc715c327113e": "Connecté au serveur de l’équipe"
+  "13bbc715c327113e": "Connecté au serveur de l’équipe",
+  "1b5d69630185ca56": "Afficher les fils : en cours",
+  "515c50377fa604bd": "Afficher les fils : utilisés ces dernières 24 heures",
+  "ea8efecdff1bea7d": "Afficher les fils : tous",
+  "5cba2c5bf39f6de2": "Tous les fils",
+  "54ca1bc2a3f19dd2": "En cours",
+  "51a99fbe222dc157": "Utilisés ces dernières 24 heures"
 }
