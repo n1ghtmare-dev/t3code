@@ -19,7 +19,12 @@ type ActivityThread = Parameters<typeof isThreadWorking>[0] &
 
 /** A thread is in work while its agent runs or waits for an approval or an answer. */
 function isThreadInWork(thread: ActivityThread): boolean {
-  return isThreadWorking(thread) || thread.hasPendingApprovals || thread.hasPendingUserInput;
+  return (
+    isThreadWorking(thread) ||
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null
+  );
 }
 
 export function filterThreadsByActivity<T extends ActivityThread>(

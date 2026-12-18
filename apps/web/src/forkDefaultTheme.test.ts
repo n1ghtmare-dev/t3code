@@ -61,7 +61,7 @@ describe("seedForkDefaultTheme", () => {
     invalidateCustomThemes();
     const css = getCustomThemes().find((theme) => theme.id === "t3-clawd")?.css ?? "";
     expect(css).toContain('[aria-label="Главная T3 Code"]');
-    expect(css).toContain('[aria-label="Новый тред"]');
+    expect(css).toContain('[aria-label="Разобрать тред"]');
   });
 
   it("updates an installed copy that is out of date", () => {

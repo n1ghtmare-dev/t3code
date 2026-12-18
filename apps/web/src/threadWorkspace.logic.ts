@@ -81,7 +81,8 @@ export function activateThread(
     return state.tabs.includes(key) ? state : { ...state, tabs: [...state.tabs, key] };
   }
   const splitIndex = state.splits.indexOf(key);
-  const swapped = splitIndex !== -1 && previous !== null;
+  // Closing a tab removes it before the router activates its neighbour.
+  const swapped = splitIndex !== -1 && previous !== null && state.tabs.includes(previous);
   const splits =
     splitIndex === -1
       ? state.splits

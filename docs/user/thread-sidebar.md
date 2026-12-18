@@ -163,6 +163,14 @@ Pinned threads stay above the folders, and Snoozed and Settled stay below them. 
 can drag a thread onto the composer to mention it, but not within the sidebar, and the Working
 section is off. Each device keeps its own choice.
 
+### Filter by activity
+
+On web and desktop, open **Activity** in the sidebar and choose **In work** to see
+running threads and those waiting for an approval or answer, including requests from
+subagents. **Used in the last 24 hours** also includes threads with a recent message or run.
+The activity filter keeps the open thread visible. Choose **All threads** to clear it
+without changing your author, machine, or project filters.
+
 ### Show only your threads
 
 When several people share one T3 Connect account, the person button at the top of the sidebar

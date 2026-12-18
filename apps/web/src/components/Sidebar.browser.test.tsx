@@ -15,6 +15,9 @@ import {
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
+import clawdTheme from "../themes/t3-clawd.json";
+import { applyThemeCss } from "../themeCss";
+import { useUiStateStore } from "../uiStateStore";
 
 import { act, fakeTimers, render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
@@ -82,6 +85,54 @@ function project(id: string): Project {
 }
 
 describe("sidebar header new thread", () => {
+  it("shows distinct Clawd filters side by side", async () => {
+    using stack = new DisposableStack();
+    const initial = useUiStateStore.getState();
+    stack.defer(() => useUiStateStore.setState(initial, true));
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    applyThemeCss(clawdTheme.css);
+    stack.defer(() => applyThemeCss(undefined));
+    const show = vi.fn().mockResolvedValue(null);
+    vi.mocked(readLocalApi).mockReturnValue({ contextMenu: { show } } as unknown as LocalApi);
+    vi.mocked(useProjects).mockReturnValue([project("active")]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([]);
+    await using screen = await render(
+      <SidebarProvider className="flex-col">
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const filters = [
+      screen.getByRole("button", { name: "Show threads: all" }),
+      screen.getByRole("button", { name: "Show threads by: everyone" }),
+      screen.getByRole("combobox", { name: "Projects", exact: true }),
+    ].map((locator) => locator.element() as HTMLElement);
+    const header = filters[0]!.closest<HTMLElement>('[data-sidebar="group"]')!;
+    for (const width of [405, 260]) {
+      header.style.width = `${width}px`;
+      expect(new Set(filters.map((button) => button.getBoundingClientRect().y)).size).toBe(1);
+      expect(filters.map((button) => button.innerText.trim())).toEqual([
+        "Activity",
+        "Author",
+        "Projects",
+      ]);
+    }
+    show.mockResolvedValueOnce("working");
+    await userEvent.click(filters[0]!);
+    await vi.waitFor(() => expect(show.mock.lastCall?.[0][1].id).toBe("working"));
+    await userEvent.click(screen.getByRole("button", { name: "All threads", exact: true }));
+    await expect.element(screen.getByRole("button", { name: "Show threads: all" })).toBeVisible();
+    await userEvent.click(filters[1]!);
+    await vi.waitFor(() => expect(show.mock.lastCall?.[0][1].id).toBe("mine"));
+    await userEvent.click(filters[2]!);
+    await expect
+      .element(screen.getByRole("combobox", { name: "Projects", exact: true }))
+      .toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{Escape}");
+  });
+
   it.each([
     { mode: "normal", count: 2, shift: false, picker: true },
     { mode: "boring", count: 2, shift: false, picker: true },

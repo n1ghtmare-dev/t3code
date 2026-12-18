@@ -89,6 +89,17 @@ describe("tabs", () => {
     expect(closeThreadTab(state, "b").next).toBe("a");
   });
 
+  it("does not reopen the closed main thread when following a split tab", () => {
+    const state = workspace({ tabs: ["a", "b"], activeKey: "a", splits: ["b"] });
+    const closed = closeThreadTab(state, "a");
+    expect(activateThread(closed.state, closed.next!)).toEqual(
+      workspace({ tabs: ["b"], activeKey: "b" }),
+    );
+    expect(activateThread(closeOtherThreadTabs(state, "b"), "b")).toEqual(
+      workspace({ tabs: ["b"], activeKey: "b" }),
+    );
+  });
+
   it("closing other tabs also closes split panes", () => {
     const state = workspace({ tabs: ["a", "b", "c"], splits: ["c"], activeKey: "a" });
     expect(closeOtherThreadTabs(state, "b")).toEqual(

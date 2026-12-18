@@ -46,7 +46,11 @@ import {
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
-import { filterThreadsByActivity } from "../threadActivityFilter.logic";
+import {
+  filterThreadsByActivity,
+  isThreadActivityFilter,
+  type ThreadActivityFilter,
+} from "../threadActivityFilter.logic";
 import {
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,
@@ -446,6 +450,8 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly nowMinute: string;
+  readonly workingOnly: boolean;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
@@ -461,6 +467,7 @@ function useSidebarThreads(input: {
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
 }) {
   const {
+    nowMinute,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -474,14 +481,15 @@ function useSidebarThreads(input: {
     keepEmptyFolders: keepEmpty,
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
-  // Folders already separate the work, so boring mode has no Working shelf.
+  // Filtering for work should reveal it even when the Working shelf is folded.
   const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+    useClientSettings((s) => s.sidebarWorkingShelfEnabled) &&
+    folderGroups === null &&
+    !input.workingOnly;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
   );
-  const nowMinute = useNowMinute();
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
   const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
@@ -1158,27 +1166,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadShellKey(thread) === routeThreadKey;
   const activityFilter = useUiStateStore((store) => store.sidebarActivityFilter);
   const setActivityFilter = useUiStateStore((store) => store.setSidebarActivityFilter);
-  const threads = filterThreadsByActivity(
-    filterThreadsByOwner(
-      filterThreadsByMachine(allThreadShells, machineFilter, isRouteThread),
-      ownerFilter,
-      threadShellTags,
-      isRouteThread,
-    ),
-    activityFilter,
-    // oxlint-disable-next-line react/purity -- The 24-hour window samples the clock on each render of the list; a stale minute does not matter.
-    Date.now(),
+  const changeActivityFilter = (filter: ThreadActivityFilter | null) => {
+    setActivityFilter(filter);
+    clearSelection();
+    scrollSidebarToTop(sidebarContentRef.current);
+  };
+  const nowMinute = useNowMinute();
+  const scopedThreads = filterThreadsByOwner(
+    filterThreadsByMachine(allThreadShells, machineFilter, isRouteThread),
+    ownerFilter,
+    threadShellTags,
     isRouteThread,
   );
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
-  const listedThreads =
+  const threadsWithLaunches =
     promotingDraftThreadKeys.length === 0
-      ? threads
-      : threads.map((thread) =>
+      ? scopedThreads
+      : scopedThreads.map((thread) =>
           promotingDraftThreadKeys.includes(threadShellKey(thread))
             ? asLaunchingThread(thread)
             : thread,
         );
+  const threads = filterThreadsByActivity(
+    threadsWithLaunches,
+    activityFilter,
+    activityFilter === "recent" ? Date.parse(`${nowMinute}:00Z`) : 0,
+    isRouteThread,
+  );
   const routeRowThreadKey =
     routeThreadRef === null
       ? null
@@ -1410,12 +1424,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeysById,
     activeKeysById,
   } = useSidebarThreads({
+    nowMinute,
+    workingOnly: activityFilter === "working",
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    threads,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -3179,140 +3195,142 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
-              ownerFilter={
-                <>
-                  <SidebarHeaderIconButton
-                    label={
-                      activityFilter === "working"
-                        ? gt("Show threads: in work")
-                        : activityFilter === "recent"
-                          ? gt("Show threads: used in the last 24 hours")
-                          : gt("Show threads: all")
-                    }
-                    onClick={(event) => {
-                      const api = readLocalApi();
-                      if (!api) return;
-                      const position = { x: event.clientX, y: event.clientY };
-                      void (async () => {
-                        const clicked = await settlePromise(() =>
-                          api.contextMenu.show(
-                            [
-                              {
-                                id: "all",
-                                label: gt("All threads"),
-                                checked: activityFilter === null,
-                              },
-                              {
-                                id: "working",
-                                label: gt("In work"),
-                                checked: activityFilter === "working",
-                              },
-                              {
-                                id: "recent",
-                                label: gt("Used in the last 24 hours"),
-                                checked: activityFilter === "recent",
-                              },
-                            ],
-                            position,
-                            contextMenuSourceOf(event),
-                          ),
-                        );
-                        if (clicked._tag === "Failure" || clicked.value === null) return;
-                        setActivityFilter(
-                          clicked.value === "working" || clicked.value === "recent"
-                            ? clicked.value
-                            : null,
-                        );
-                        clearSelection();
-                        scrollSidebarToTop(sidebarContentRef.current);
-                      })();
-                    }}
-                  >
-                    <ActivityIcon />
-                    {activityFilter === null ? null : (
-                      <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
-                    )}
-                  </SidebarHeaderIconButton>
-                  <SidebarHeaderIconButton
-                    label={
-                      ownerFilter === null
-                        ? gt("Show threads by: everyone")
-                        : gt("Show threads by: {name}", { name: ownerFilter })
-                    }
-                    onClick={(event) => {
-                      const api = readLocalApi();
-                      if (!api) return;
-                      const position = { x: event.clientX, y: event.clientY };
-                      const others = knownThreadOwners(allThreadShells, threadShellTags).filter(
-                        (owner) => owner !== threadOwnerName,
+              activityFilter={
+                <SidebarHeaderIconButton
+                  caption={gt("Activity")}
+                  selected={activityFilter !== null}
+                  label={
+                    activityFilter === "working"
+                      ? gt("Show threads: in work")
+                      : activityFilter === "recent"
+                        ? gt("Show threads: used in the last 24 hours")
+                        : gt("Show threads: all")
+                  }
+                  onClick={(event) => {
+                    const api = readLocalApi();
+                    if (!api) return;
+                    const position = { x: event.clientX, y: event.clientY };
+                    void (async () => {
+                      const clicked = await settlePromise(() =>
+                        api.contextMenu.show(
+                          [
+                            {
+                              id: "all",
+                              label: gt("All threads"),
+                              checked: activityFilter === null,
+                            },
+                            {
+                              id: "working",
+                              label: gt("In work"),
+                              checked: activityFilter === "working",
+                            },
+                            {
+                              id: "recent",
+                              label: gt("Used in the last 24 hours"),
+                              checked: activityFilter === "recent",
+                            },
+                          ],
+                          position,
+                          contextMenuSourceOf(event),
+                        ),
                       );
-                      void (async () => {
-                        const clicked = await settlePromise(() =>
-                          api.contextMenu.show(
-                            [
-                              { id: "all", label: gt("Everyone"), checked: ownerFilter === null },
-                              {
-                                id: "mine",
-                                label:
-                                  threadOwnerName === null
-                                    ? gt("Only mine…")
-                                    : gt("Only mine ({name})", { name: threadOwnerName }),
-                                checked: ownerFilter !== null && ownerFilter === threadOwnerName,
-                              },
-                              ...others.map((owner, index) => ({
-                                id: `owner:${owner}`,
-                                label: owner,
-                                checked: ownerFilter === owner,
-                                ...(index === 0 ? { separatorBefore: true } : {}),
-                              })),
-                              {
-                                id: "rename",
-                                label:
-                                  threadOwnerName === null
-                                    ? gt("Set my name on this device…")
-                                    : gt("Change my name on this device…"),
-                                separatorBefore: true,
-                              },
-                            ],
-                            position,
-                            contextMenuSourceOf(event),
-                          ),
-                        );
-                        if (clicked._tag === "Failure" || clicked.value === null) return;
-                        if (clicked.value === "all") {
-                          setOwnerFilter(null);
-                        } else if (clicked.value.startsWith("owner:")) {
-                          setOwnerFilter(clicked.value.slice("owner:".length));
-                        } else {
-                          let name = threadOwnerName;
-                          if (clicked.value === "rename" || name === null) {
-                            name = await requestThreadOwnerName(threadOwnerName);
-                            if (name === null) return;
-                            setThreadOwnerName(name);
-                          }
-                          // Renaming keeps a mine-only list on the new name.
-                          if (
-                            clicked.value === "mine" ||
-                            (ownerFilter !== null && ownerFilter === threadOwnerName)
-                          ) {
-                            setOwnerFilter(name);
-                          }
+                      if (clicked._tag === "Failure" || clicked.value === null) return;
+                      changeActivityFilter(
+                        isThreadActivityFilter(clicked.value) ? clicked.value : null,
+                      );
+                    })();
+                  }}
+                >
+                  <ActivityIcon />
+                  {activityFilter === null ? null : (
+                    <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+                  )}
+                </SidebarHeaderIconButton>
+              }
+              ownerFilter={
+                <SidebarHeaderIconButton
+                  caption={gt("Author")}
+                  selected={ownerFilter !== null}
+                  label={
+                    ownerFilter === null
+                      ? gt("Show threads by: everyone")
+                      : gt("Show threads by: {name}", { name: ownerFilter })
+                  }
+                  onClick={(event) => {
+                    const api = readLocalApi();
+                    if (!api) return;
+                    const position = { x: event.clientX, y: event.clientY };
+                    const others = knownThreadOwners(allThreadShells, threadShellTags).filter(
+                      (owner) => owner !== threadOwnerName,
+                    );
+                    void (async () => {
+                      const clicked = await settlePromise(() =>
+                        api.contextMenu.show(
+                          [
+                            { id: "all", label: gt("Everyone"), checked: ownerFilter === null },
+                            {
+                              id: "mine",
+                              label:
+                                threadOwnerName === null
+                                  ? gt("Only mine…")
+                                  : gt("Only mine ({name})", { name: threadOwnerName }),
+                              checked: ownerFilter !== null && ownerFilter === threadOwnerName,
+                            },
+                            ...others.map((owner, index) => ({
+                              id: `owner:${owner}`,
+                              label: owner,
+                              checked: ownerFilter === owner,
+                              ...(index === 0 ? { separatorBefore: true } : {}),
+                            })),
+                            {
+                              id: "rename",
+                              label:
+                                threadOwnerName === null
+                                  ? gt("Set my name on this device…")
+                                  : gt("Change my name on this device…"),
+                              separatorBefore: true,
+                            },
+                          ],
+                          position,
+                          contextMenuSourceOf(event),
+                        ),
+                      );
+                      if (clicked._tag === "Failure" || clicked.value === null) return;
+                      if (clicked.value === "all") {
+                        setOwnerFilter(null);
+                      } else if (clicked.value.startsWith("owner:")) {
+                        setOwnerFilter(clicked.value.slice("owner:".length));
+                      } else {
+                        let name = threadOwnerName;
+                        if (clicked.value === "rename" || name === null) {
+                          name = await requestThreadOwnerName(threadOwnerName);
+                          if (name === null) return;
+                          setThreadOwnerName(name);
                         }
-                        clearSelection();
-                        scrollSidebarToTop(sidebarContentRef.current);
-                      })();
-                    }}
-                  >
-                    <UserIcon />
-                    {ownerFilter === null ? null : (
-                      <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
-                    )}
-                  </SidebarHeaderIconButton>
-                </>
+                        // Renaming keeps a mine-only list on the new name.
+                        if (
+                          clicked.value === "mine" ||
+                          (ownerFilter !== null && ownerFilter === threadOwnerName)
+                        ) {
+                          setOwnerFilter(name);
+                        }
+                      }
+                      clearSelection();
+                      scrollSidebarToTop(sidebarContentRef.current);
+                    })();
+                  }}
+                >
+                  <UserIcon />
+                  {ownerFilter === null ? null : (
+                    <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
+                  )}
+                </SidebarHeaderIconButton>
               }
               machineFilter={
                 knownEnvironmentIds.size > 1 ? (
                   <SidebarHeaderIconButton
+                    caption={gt("Computer")}
+                    selected={machineFilter !== null}
                     label={
                       machineFilter === null
                         ? gt("Show threads from: all machines")
@@ -3420,6 +3438,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   <ComboboxTrigger
                     render={
                       <SidebarHeaderIconButton
+                        caption={gt("Projects")}
+                        selected={scopedProjectGroups.length > 0}
                         label={
                           scopedProjectGroups.length > 0
                             ? gt("Projects: {projects}", {
@@ -3733,6 +3753,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     <PlusIcon className="-mx-0.5 size-3" />
                     <T>Add project</T>
                   </button>
+                </>
+              ) : activityFilter !== null && threads.length === 0 ? (
+                <>
+                  <span>{gt("No threads found")}</span>
+                  <Button variant="outline" size="sm" onClick={() => changeActivityFilter(null)}>
+                    {gt("All threads")}
+                  </Button>
                 </>
               ) : scopedProjectGroups.length > 0 ? (
                 <>

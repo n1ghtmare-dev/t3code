@@ -18,7 +18,7 @@ export interface SidebarThreadHeaderProps {
   projectScope: ReactNode;
   /** Chooses which machines' threads to list; null with a single machine. */
   machineFilter?: ReactNode;
-  /** Chooses whose threads to list, for people sharing one account. */
+  activityFilter?: ReactNode;
   ownerFilter?: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
@@ -39,6 +39,7 @@ export function SidebarThreadHeader({
   hasProjects,
   projectScope,
   machineFilter = null,
+  activityFilter = null,
   ownerFilter = null,
   onNewThread,
   newThreadDisabled,
@@ -63,7 +64,7 @@ export function SidebarThreadHeader({
     : gt("New thread");
 
   return (
-    <div className="flex items-center gap-1">
+    <div data-thread-header className="flex items-center gap-1">
       <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
         <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
         <SidebarInput
@@ -102,46 +103,54 @@ export function SidebarThreadHeader({
           </Button>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center">
+      <div data-thread-filters className="flex shrink-0 items-center">
+        {activityFilter}
         {ownerFilter}
         {machineFilter}
         {hasProjects ? projectScope : null}
-        <SidebarHeaderIconButton
-          label={gt("New thread")}
-          tooltip={
-            showNewThreadInProjectHint ? (
-              <span className="flex flex-col gap-0.5">
-                <span>{newThreadLabel}</span>
-                <span className="text-muted-foreground">
-                  {newThreadInProjectShortcutLabel
-                    ? gt("New thread in current project: Shift+click ({shortcut})", {
-                        shortcut: newThreadInProjectShortcutLabel,
-                      })
-                    : gt("New thread in current project: Shift+click")}
-                </span>
-              </span>
-            ) : (
-              newThreadLabel
-            )
-          }
-          disabled={newThreadDisabled}
-          onClick={onNewThread}
-        >
-          <SquarePenIcon />
-        </SidebarHeaderIconButton>
       </div>
+      <SidebarHeaderIconButton
+        data-new-thread
+        data-shortcut={newThreadShortcutLabel || undefined}
+        label={gt("New thread")}
+        caption={gt("New thread")}
+        tooltip={
+          showNewThreadInProjectHint ? (
+            <span className="flex flex-col gap-0.5">
+              <span>{newThreadLabel}</span>
+              <span className="text-muted-foreground">
+                {newThreadInProjectShortcutLabel
+                  ? gt("New thread in current project: Shift+click ({shortcut})", {
+                      shortcut: newThreadInProjectShortcutLabel,
+                    })
+                  : gt("New thread in current project: Shift+click")}
+              </span>
+            </span>
+          ) : (
+            newThreadLabel
+          )
+        }
+        disabled={newThreadDisabled}
+        onClick={onNewThread}
+      >
+        <SquarePenIcon />
+      </SidebarHeaderIconButton>
     </div>
   );
 }
 
 export function SidebarHeaderIconButton({
   label,
+  caption,
+  selected = false,
   tooltip = label,
   className,
   children,
   ...rest
 }: {
   label: string;
+  caption: string;
+  selected?: boolean;
   tooltip?: ReactNode;
   className?: string | undefined;
   children?: ReactNode;
@@ -157,12 +166,16 @@ export function SidebarHeaderIconButton({
             size="icon"
             type="button"
             aria-label={label}
+            isActive={selected}
             {...rest}
             className={cn("relative size-7 shrink-0", className)}
           />
         }
       >
         {children}
+        <span data-thread-caption aria-hidden className="hidden min-w-0 truncate">
+          {caption}
+        </span>
         <span
           aria-hidden
           className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
